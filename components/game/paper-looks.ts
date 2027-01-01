@@ -59,10 +59,10 @@ export function paperCastByOpponent(opponentId: OpponentId | null, order = 0): P
 }
 
 export const HERO_FULL = `${PAPER_ASSET_ROOT}/hero_full.webp`;
+export const MOB_VILLAGE_DOG = `${PAPER_ASSET_ROOT}/cut/mob_village_dog.webp`;
+export const MOB_VILLAGE_BOAR = `${PAPER_ASSET_ROOT}/cut/mob_village_boar.webp`;
+export const PAPER_GRAIN = `${PAPER_ASSET_ROOT}/paper-grain.png`;
 
-export function mobAsset(worldId: WorldId, boss: boolean): string {
-  if (worldId === "village") {
-    return boss ? `${PAPER_ASSET_ROOT}/mob_village_2.webp` : `${PAPER_ASSET_ROOT}/mob_village_1.webp`;
-  }
-  return `${PAPER_ASSET_ROOT}/mob_${worldId}_${boss ? "boss" : "1"}.webp`;
+export function mobAsset(_worldId: WorldId, boss: boolean): string {
+  return boss ? MOB_VILLAGE_BOAR : MOB_VILLAGE_DOG;
 }

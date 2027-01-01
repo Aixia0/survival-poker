@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { HERO_FULL, mobAsset } from "@/components/game/paper-looks";
+import { PaperAsset } from "@/components/game/paper-asset";
+import { HERO_FULL, mobAsset, PAPER_GRAIN, WEAPON_ICON, WORLD_BG } from "@/components/game/paper-looks";
 import {
   createArena,
   remainingInWave,
@@ -62,14 +63,39 @@ function drawSpriteOrShape(
   fill: string,
   flash: boolean,
 ) {
-  if (image) {
+  if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
     ctx.save();
     if (flash) ctx.filter = "brightness(2)";
-    ctx.drawImage(image, x - w / 2, y - h / 2, w, h);
+    const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
+    const dw = image.naturalWidth * scale;
+    const dh = image.naturalHeight * scale;
+    ctx.drawImage(image, x - dw / 2, y - dh / 2, dw, dh);
     ctx.restore();
     return;
   }
   drawPaperBody(ctx, x, y, w, h, fill, flash);
+}
+
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+) {
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const dw = image.naturalWidth * scale;
+  const dh = image.naturalHeight * scale;
+  ctx.drawImage(image, (width - dw) / 2, (height - dh) / 2, dw, dh);
+}
+
+function worldMobFilter(worldId: CombatFight["worldId"]): string {
+  if (worldId === "elf") return "hue-rotate(28deg) saturate(1.08)";
+  if (worldId === "dwarf") return "grayscale(0.35) sepia(0.28) saturate(0.9)";
+  if (worldId === "treant") return "hue-rotate(42deg) saturate(0.92) brightness(0.92)";
+  if (worldId === "orc") return "sepia(0.35) saturate(1.15) hue-rotate(-8deg)";
+  if (worldId === "dragon") return "sepia(0.45) saturate(1.35) hue-rotate(-28deg) brightness(0.78)";
+  if (worldId === "demon") return "hue-rotate(250deg) saturate(1.2) brightness(0.72)";
+  return "none";
 }
 
 export function CombatScene({
@@ -93,10 +119,20 @@ export function CombatScene({
   const playerHpRef = useRef(fight.playerMaxHp);
   const shakeRef = useRef(0);
   const tornRef = useRef(0);
-  const imagesRef = useRef<{ hero: HTMLImageElement | null; mob: HTMLImageElement | null; boss: HTMLImageElement | null }>({
+  const imagesRef = useRef<{
+    hero: HTMLImageElement | null;
+    mob: HTMLImageElement | null;
+    boss: HTMLImageElement | null;
+    bg: HTMLImageElement | null;
+    grain: HTMLImageElement | null;
+    weapon: HTMLImageElement | null;
+  }>({
     hero: null,
     mob: null,
     boss: null,
+    bg: null,
+    grain: null,
+    weapon: null,
   });
 
   useEffect(() => {
@@ -128,13 +164,16 @@ export function CombatScene({
       loadImage(HERO_FULL),
       loadImage(mobAsset(fight.worldId, false)),
       loadImage(mobAsset(fight.worldId, true)),
-    ]).then(([hero, mob, boss]) => {
-      if (!cancelled) imagesRef.current = { hero, mob, boss };
+      loadImage(WORLD_BG[fight.worldId]),
+      loadImage(PAPER_GRAIN),
+      loadImage(WEAPON_ICON[fight.weaponId]),
+    ]).then(([hero, mob, boss, bg, grain, weapon]) => {
+      if (!cancelled) imagesRef.current = { hero, mob, boss, bg, grain, weapon };
     });
     return () => {
       cancelled = true;
     };
-  }, [fight.worldId]);
+  }, [fight.weaponId, fight.worldId]);
 
   useEffect(() => {
     finishedRef.current = false;
@@ -228,8 +267,30 @@ export function CombatScene({
           ctx.setTransform(dpr, 0, 0, dpr, shakeX * dpr, shakeY * dpr);
           ctx.imageSmoothingEnabled = true;
 
-          ctx.fillStyle = getComputedStyle(wrap).getPropertyValue("--world-main").trim() || "#7fb069";
-          ctx.fillRect(0, 0, arena.width, arena.height);
+          const bg = imagesRef.current.bg;
+          if (bg && bg.naturalWidth > 0) {
+            ctx.save();
+            ctx.filter = worldMobFilter(fight.worldId);
+            drawCover(ctx, bg, arena.width, arena.height);
+            ctx.restore();
+            ctx.fillStyle = "rgba(62, 107, 72, 0.28)";
+            ctx.fillRect(0, 0, arena.width, arena.height);
+          } else {
+            ctx.fillStyle = getComputedStyle(wrap).getPropertyValue("--world-main").trim() || "#7fb069";
+            ctx.fillRect(0, 0, arena.width, arena.height);
+          }
+          const grain = imagesRef.current.grain;
+          if (grain && grain.naturalWidth > 0) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ctx.globalCompositeOperation = "multiply";
+            for (let gx = 0; gx < arena.width; gx += grain.naturalWidth) {
+              for (let gy = 0; gy < arena.height; gy += grain.naturalHeight) {
+                ctx.drawImage(grain, gx, gy);
+              }
+            }
+            ctx.restore();
+          }
           ctx.fillStyle = "rgba(246, 232, 207, 0.12)";
           for (let gx = 0; gx < arena.width; gx += 28) {
             for (let gy = 0; gy < arena.height; gy += 28) {
@@ -289,22 +350,26 @@ export function CombatScene({
               shakeRef.current = 0.12;
             }
             hpRef.current[enemy.id] = enemy.hp;
-            const size = enemy.boss ? 108 : 72;
+            const boxW = enemy.boss ? 128 : 96;
+            const boxH = enemy.boss ? 112 : 84;
+            ctx.save();
+            ctx.filter = enemy.flash > 0 ? "brightness(2)" : worldMobFilter(fight.worldId);
             drawSpriteOrShape(
               ctx,
               enemy.boss ? imagesRef.current.boss : imagesRef.current.mob,
               enemy.x,
               enemy.y,
-              size,
-              size,
+              boxW,
+              boxH,
               enemy.boss ? "#c0392b" : "#c4a15a",
               enemy.flash > 0,
             );
+            ctx.restore();
             const barW = enemy.boss ? 64 : 44;
             ctx.fillStyle = "#4a3220";
-            ctx.fillRect(enemy.x - barW / 2, enemy.y - size / 2 - 10, barW, 6);
+            ctx.fillRect(enemy.x - barW / 2, enemy.y - boxH / 2 - 10, barW, 6);
             ctx.fillStyle = enemy.boss ? "#e8873a" : "#c0392b";
-            ctx.fillRect(enemy.x - barW / 2, enemy.y - size / 2 - 10, barW * (enemy.hp / enemy.maxHp), 6);
+            ctx.fillRect(enemy.x - barW / 2, enemy.y - boxH / 2 - 10, barW * (enemy.hp / enemy.maxHp), 6);
           }
 
           if (arena.playerHp < playerHpRef.current) {
@@ -324,6 +389,16 @@ export function CombatScene({
             "#f6e8cf",
             arena.invuln > 0 && Math.floor(now / 80) % 2 === 0,
           );
+          const weaponArt = imagesRef.current.weapon;
+          if (weaponArt && weaponArt.naturalWidth > 0) {
+            ctx.save();
+            ctx.translate(arena.playerX + 28, arena.playerY + 8);
+            const scale = Math.min(52 / weaponArt.naturalWidth, 36 / weaponArt.naturalHeight);
+            const dw = weaponArt.naturalWidth * scale;
+            const dh = weaponArt.naturalHeight * scale;
+            ctx.drawImage(weaponArt, 0, -dh / 2, dw, dh);
+            ctx.restore();
+          }
 
           particlesRef.current = particlesRef.current.filter((particle) => {
             particle.life -= dt;
@@ -428,7 +503,8 @@ export function CombatScene({
           <p className="text-sm" data-testid="combat-wave">
             {hud.boss ? "头目波" : `第 ${hud.wave}/${hud.waveCount} 波`} · 剩余 {hud.remaining} · 击倒 {hud.kills}
           </p>
-          <p className="text-sm">
+          <p className="combat-hud-weapon text-sm">
+            <PaperAsset src={WEAPON_ICON[hud.weaponId]} alt={weapon.name} label={weapon.name} width={28} height={20} />
             {weapon.name} · {worldName(fight.worldId)}
           </p>
         </div>
