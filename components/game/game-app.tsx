@@ -399,8 +399,16 @@ function PokerScreen({
   const player = hand.seats[playerIndex];
   const call = toCall(hand, playerIndex);
   const actions = legalActions(hand, playerIndex);
-  const raiseSmall = Math.min(minRaiseTo(hand, playerIndex) + hand.bigBlind, maxRaiseTo(hand, playerIndex));
+  const minRaise = minRaiseTo(hand, playerIndex);
+  const maxRaise = maxRaiseTo(hand, playerIndex);
+  const halfPot = Math.min(maxRaise, Math.max(minRaise, player.bet + Math.max(hand.bigBlind, Math.floor(hand.pot / 2))));
+  const fullPot = Math.min(maxRaise, Math.max(minRaise, player.bet + Math.max(hand.bigBlind, hand.pot)));
+  const [raiseTo, setRaiseTo] = useState(minRaise);
   const waiting = dealing || (!hand.handOver && !hand.seats[hand.toAct]?.isPlayer);
+
+  useEffect(() => {
+    setRaiseTo(minRaise);
+  }, [minRaise, hand.street, hand.toAct]);
   const lastAi = hand.lastActor != null ? hand.seats[hand.lastActor] : null;
   const lastOpponent = lastAi && !lastAi.isPlayer && lastAi.opponentId ? OPPONENTS[lastAi.opponentId] : null;
   const hint = player.folded ? null : playerDrawHint(player.hole, hand.board);
@@ -437,7 +445,43 @@ function PokerScreen({
         worldId={game.currentWorld}
       />
 
-      <div className="pixel-actions seatview-actions">
+      <div className="paper-raise-bar">
+        <label className="paper-raise-label">
+          加注到 {raiseTo}
+          <input
+            type="range"
+            min={minRaise}
+            max={Math.max(minRaise, maxRaise)}
+            value={Math.min(Math.max(raiseTo, minRaise), Math.max(minRaise, maxRaise))}
+            disabled={!actions.includes("raise") || waiting}
+            onChange={(event) => setRaiseTo(Number(event.target.value))}
+          />
+        </label>
+        <div className="paper-raise-shortcuts">
+          <Button
+            className="paper-btn-raise"
+            disabled={!actions.includes("raise") || waiting}
+            onClick={() => onAct({ type: "raise", to: halfPot })}
+          >
+            ½池
+          </Button>
+          <Button
+            className="paper-btn-raise"
+            disabled={!actions.includes("raise") || waiting}
+            onClick={() => onAct({ type: "raise", to: fullPot })}
+          >
+            满池
+          </Button>
+          <Button
+            className="paper-btn-allin"
+            disabled={!actions.includes("allin") || waiting}
+            onClick={() => onAct({ type: "allin" })}
+          >
+            全下
+          </Button>
+        </div>
+      </div>
+      <div className="paper-actions seatview-actions">
         <Button
           variant="outline"
           className="paper-btn-fold"
@@ -464,24 +508,9 @@ function PokerScreen({
         <Button
           className="paper-btn-raise"
           disabled={!actions.includes("raise") || waiting}
-          onClick={() => onAct({ type: "raise", to: minRaiseTo(hand, playerIndex) })}
+          onClick={() => onAct({ type: "raise", to: raiseTo })}
         >
-          加到 {minRaiseTo(hand, playerIndex)}
-        </Button>
-        <Button
-          className="paper-btn-raise"
-          disabled={!actions.includes("raise") || raiseSmall <= minRaiseTo(hand, playerIndex) || waiting}
-          onClick={() => onAct({ type: "raise", to: raiseSmall })}
-        >
-          加到 {raiseSmall}
-        </Button>
-        <Button
-          variant="destructive"
-          className="paper-btn-allin"
-          disabled={!actions.includes("allin") || waiting}
-          onClick={() => onAct({ type: "allin" })}
-        >
-          全下
+          加注
         </Button>
       </div>
     </section>
