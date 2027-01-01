@@ -422,14 +422,14 @@ export function CombatScene({
     >
       <div className="combat-hud">
         <div>
-          <p className="text-sm font-bold tracking-[0.12em]">
+          <p className="text-sm font-bold tracking-[0.04em]">
             割草开战 · {hud.boss ? fight.bossName : fight.enemyName}
           </p>
           <p className="text-sm" data-testid="combat-wave">
-            {hud.boss ? "头目波" : `第 ${hud.wave}/${hud.waveCount} 波`} · 剩余 {hud.remaining}
+            {hud.boss ? "头目波" : `第 ${hud.wave}/${hud.waveCount} 波`} · 剩余 {hud.remaining} · 击倒 {hud.kills}
           </p>
           <p className="text-sm">
-            {weapon.name} · {worldName(fight.worldId)} · 击倒 {hud.kills} · 拾取 {hud.pickups}
+            {weapon.name} · {worldName(fight.worldId)}
           </p>
         </div>
         <div className="paper-hud justify-end text-right">

@@ -256,6 +256,7 @@ export function GameApp() {
 
   return (
     <main className="paper-shell min-h-dvh" data-world={game.currentWorld}>
+      <div key={game.screen} className="paper-transition" aria-hidden />
       <div
         className={
           game.screen === "poker" || game.screen === "combat" || hubVisible
@@ -307,7 +308,13 @@ export function GameApp() {
           />
         ) : null}
         {game.screen === "poker" && hand ? (
-          <PokerScreen game={game} hand={hand} dealing={!tableReady} onAct={act} />
+          <PokerScreen
+            key={`${hand.street}-${hand.toAct}-${hand.handOver ? "over" : "live"}`}
+            game={game}
+            hand={hand}
+            dealing={!tableReady}
+            onAct={act}
+          />
         ) : null}
         {game.screen === "result" && game.lastResult ? (
           <ResultScreen game={game} onContinue={finishResult} />
@@ -343,8 +350,8 @@ function TitleScreen({
         alt="新手村纸景"
         label="纸牌小镇"
         emoji="🏘️"
-        width={360}
-        height={220}
+        width={320}
+        height={180}
       />
       <div>
         <p className="text-sm font-bold tracking-[0.3em] text-[var(--world-deep)]">异界牌桌</p>
@@ -405,10 +412,6 @@ function PokerScreen({
   const fullPot = Math.min(maxRaise, Math.max(minRaise, player.bet + Math.max(hand.bigBlind, hand.pot)));
   const [raiseTo, setRaiseTo] = useState(minRaise);
   const waiting = dealing || (!hand.handOver && !hand.seats[hand.toAct]?.isPlayer);
-
-  useEffect(() => {
-    setRaiseTo(minRaise);
-  }, [minRaise, hand.street, hand.toAct]);
   const lastAi = hand.lastActor != null ? hand.seats[hand.lastActor] : null;
   const lastOpponent = lastAi && !lastAi.isPlayer && lastAi.opponentId ? OPPONENTS[lastAi.opponentId] : null;
   const hint = player.folded ? null : playerDrawHint(player.hole, hand.board);
@@ -419,7 +422,7 @@ function PokerScreen({
     <section className="seatview-poker flex flex-1 flex-col" data-testid="poker-table" data-world={game.currentWorld}>
       <div className="seatview-hud">
         <div>
-          <p className="text-sm font-bold tracking-[0.12em]">
+          <p className="text-sm font-bold tracking-[0.04em] whitespace-nowrap">
             {game.currentWorld === "demon" ? "魔王城特殊牌 · " : `${world.name} · `}
             {hand.seats.length} 人桌 · {STREET_LABEL[hand.street]}
           </p>

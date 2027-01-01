@@ -351,7 +351,7 @@ export function HubScene({
       </Dialog>
 
       <Dialog open={overlay === "buyin"} onOpenChange={(open) => !open && onCloseOverlay()}>
-        <DialogContent data-testid="buyin-screen">
+        <DialogContent className="hub-dialog" data-testid="buyin-screen">
           <DialogHeader>
             <DialogTitle>{game.currentWorld === "demon" ? "魔王城特殊牌" : `${world.name}牌桌`}</DialogTitle>
             <DialogDescription>
