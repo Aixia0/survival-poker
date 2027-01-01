@@ -8,46 +8,41 @@ import type { PokerHand, Seat } from "@/lib/game/poker";
 import { playerHandLabel } from "@/lib/game/poker";
 import type { WorldId } from "@/lib/game/types";
 
-const SEAT_LAYOUTS: Record<number, Array<{ left: string; top: string; cards: "left" | "right" }>> = {
+const SEAT_LAYOUTS: Record<number, Array<{ left: string; top: string }>> = {
   4: [
-    { left: "16%", top: "28%", cards: "left" },
-    { left: "38%", top: "16%", cards: "left" },
-    { left: "62%", top: "16%", cards: "right" },
-    { left: "84%", top: "28%", cards: "right" },
+    { left: "15%", top: "23%" },
+    { left: "38%", top: "10%" },
+    { left: "62%", top: "10%" },
+    { left: "85%", top: "23%" },
   ],
   5: [
-    { left: "14%", top: "30%", cards: "left" },
-    { left: "32%", top: "18%", cards: "left" },
-    { left: "50%", top: "13%", cards: "right" },
-    { left: "68%", top: "18%", cards: "right" },
-    { left: "86%", top: "30%", cards: "right" },
+    { left: "12%", top: "24%" },
+    { left: "31%", top: "12%" },
+    { left: "50%", top: "8%" },
+    { left: "69%", top: "12%" },
+    { left: "88%", top: "24%" },
   ],
   6: [
-    { left: "13.5%", top: "25%", cards: "left" },
-    { left: "30%", top: "18%", cards: "left" },
-    { left: "43%", top: "12%", cards: "left" },
-    { left: "57%", top: "12%", cards: "right" },
-    { left: "70%", top: "18%", cards: "right" },
-    { left: "86%", top: "25%", cards: "right" },
+    { left: "11%", top: "23%" },
+    { left: "27%", top: "13%" },
+    { left: "42%", top: "8%" },
+    { left: "58%", top: "8%" },
+    { left: "73%", top: "13%" },
+    { left: "89%", top: "23%" },
   ],
 };
 
-function seatPlace(count: number, order: number): { left: string; top: string; cards: "left" | "right" } {
+function seatPlace(count: number, order: number): { left: string; top: string } {
   const preset = SEAT_LAYOUTS[count]?.[order];
   if (preset) return preset;
-  if (count <= 1) return { left: "50%", top: "6%", cards: "right" };
+  if (count <= 1) return { left: "50%", top: "6%" };
   const t = order / Math.max(1, count - 1);
   const start = Math.PI * 1.18;
   const end = Math.PI * 1.82;
   const ang = start + (end - start) * t;
   const left = 50 + Math.cos(ang) * 34;
   const top = 18 + Math.sin(ang) * 14;
-  const edge = order === 0 || order === count - 1;
-  return {
-    left: `${left}%`,
-    top: `${top}%`,
-    cards: edge ? (left < 50 ? "right" : "left") : left < 50 ? "right" : "left",
-  };
+  return { left: `${left}%`, top: `${top}%` };
 }
 
 export function TableScene({
@@ -114,8 +109,6 @@ export function TableScene({
               winner={hand.handOver && hand.winners.includes(index)}
               left={place.left}
               top={place.top}
-              cardsSide={place.cards}
-              dealing={dealing}
               revealShowdown={revealShowdown}
             />
           );
@@ -165,8 +158,6 @@ function PaperOpponent({
   winner,
   left,
   top,
-  cardsSide,
-  dealing,
   revealShowdown,
 }: {
   seat: Seat;
@@ -175,8 +166,6 @@ function PaperOpponent({
   winner: boolean;
   left: string;
   top: string;
-  cardsSide: "left" | "right";
-  dealing: boolean;
   revealShowdown: boolean;
 }) {
   const cast = paperCastBySeat(order);
@@ -187,29 +176,18 @@ function PaperOpponent({
       data-testid="seated-character"
     >
       {acting ? <span className="paper-think-bubble">…</span> : null}
-      {seat.bet > 0 ? <span className="paper-bet-bubble">{seat.bet}</span> : null}
-      <div className={`paper-opp-head cards-${cardsSide}`}>
+      {seat.bet > 0 && !seat.folded ? <span className="paper-bet-bubble">{seat.bet}</span> : null}
+      {seat.folded ? <span className="paper-fold-mark">弃</span> : null}
+      <div className="paper-opp-head">
         <div className="paper-opp-bust paper-sway">
-          <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={52} height={72} />
+          <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={72} height={104} />
         </div>
-        <div className={`paper-opp-cards ${seat.folded ? "is-folded" : ""}`}>
-          <PlayingCard
-            card={seat.hole[0]}
-            hidden={!revealShowdown || seat.folded}
-            tiny
-            animateDeal={dealing}
-            dealIndex={order}
-            flipReveal={revealShowdown && !seat.folded}
-          />
-          <PlayingCard
-            card={seat.hole[1]}
-            hidden={!revealShowdown || seat.folded}
-            tiny
-            animateDeal={dealing}
-            dealIndex={order + 1}
-            flipReveal={revealShowdown && !seat.folded}
-          />
-        </div>
+        {revealShowdown && !seat.folded ? (
+          <div className="paper-opp-cards is-reveal">
+            <PlayingCard card={seat.hole[0]} small flipReveal />
+            <PlayingCard card={seat.hole[1]} small flipReveal />
+          </div>
+        ) : null}
       </div>
       <span className="paper-nameplate">{cast.name}</span>
       <span className="paper-opp-stack">
