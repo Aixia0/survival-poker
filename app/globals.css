@@ -426,8 +426,8 @@
 .pixel-card-tiny,
 .pixel-card-face.pixel-card-tiny,
 .pixel-card-back.pixel-card-tiny {
-  width: 18px;
-  height: 26px;
+  width: 15px;
+  height: 22px;
   padding: 1px;
   border-radius: 4px;
 }
@@ -1087,10 +1087,12 @@
 .hub-cast-figure .paper-asset img {
   width: 72px !important;
   height: 96px !important;
-  border: 0;
+  border: 0 !important;
   border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none;
+  outline: none;
   overflow: visible;
 }
 
@@ -1290,10 +1292,10 @@
 
 .paper-table-oval {
   position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 38%;
-  height: 34%;
+  left: 7%;
+  right: 7%;
+  top: 42%;
+  height: 31%;
   z-index: 1;
   padding: 11px;
   border-radius: 50%;
@@ -1313,7 +1315,7 @@
 
 .paper-table-cast {
   position: absolute;
-  inset: 0 0 22% 0;
+  inset: 0 0 18% 0;
   overflow: visible;
   pointer-events: none;
 }
@@ -1321,11 +1323,12 @@
 .paper-opp {
   position: absolute;
   display: flex;
-  width: 64px;
+  width: 70px;
   transform: translate(-50%, 0);
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
+  overflow: visible;
 }
 
 .paper-opp-head {
@@ -1348,8 +1351,8 @@
 }
 
 .paper-opp.is-folded {
-  opacity: 0.42;
-  filter: grayscale(0.9);
+  opacity: 0.62;
+  filter: grayscale(0.92);
 }
 
 .paper-opp.is-acting .paper-opp-bust {
@@ -1370,20 +1373,25 @@
 }
 
 .paper-think-bubble {
-  right: 2px;
+  right: 6px;
+  top: -12px;
 }
 
 .paper-bet-bubble {
-  left: 2px;
+  left: 4px;
+  top: -12px;
   background: #ffe3b0;
 }
 
 .paper-opp .paper-nameplate {
   position: relative;
   z-index: 1;
-  max-width: 64px;
-  padding: 1px 5px;
+  max-width: 70px;
+  padding: 1px 4px;
   font-size: 10px;
+  overflow: visible;
+  text-overflow: clip;
+  box-shadow: 0 2px 0 rgba(74, 50, 32, 0.22);
 }
 
 .paper-opp-stack {
@@ -1397,18 +1405,18 @@
 
 .paper-opp-cards {
   position: absolute;
-  top: 22px;
+  top: 28px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .paper-opp-head.cards-left .paper-opp-cards {
-  right: calc(100% + 1px);
+  right: calc(100% - 8px);
 }
 
 .paper-opp-head.cards-right .paper-opp-cards {
-  left: calc(100% + 1px);
+  left: calc(100% - 8px);
 }
 
 .paper-table-felt {

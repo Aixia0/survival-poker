@@ -8,15 +8,46 @@ import type { PokerHand, Seat } from "@/lib/game/poker";
 import { playerHandLabel } from "@/lib/game/poker";
 import type { WorldId } from "@/lib/game/types";
 
+const SEAT_LAYOUTS: Record<number, Array<{ left: string; top: string; cards: "left" | "right" }>> = {
+  4: [
+    { left: "16%", top: "28%", cards: "left" },
+    { left: "38%", top: "16%", cards: "left" },
+    { left: "62%", top: "16%", cards: "right" },
+    { left: "84%", top: "28%", cards: "right" },
+  ],
+  5: [
+    { left: "14%", top: "30%", cards: "left" },
+    { left: "32%", top: "18%", cards: "left" },
+    { left: "50%", top: "13%", cards: "right" },
+    { left: "68%", top: "18%", cards: "right" },
+    { left: "86%", top: "30%", cards: "right" },
+  ],
+  6: [
+    { left: "13.5%", top: "25%", cards: "left" },
+    { left: "30%", top: "18%", cards: "left" },
+    { left: "43%", top: "12%", cards: "left" },
+    { left: "57%", top: "12%", cards: "right" },
+    { left: "70%", top: "18%", cards: "right" },
+    { left: "86%", top: "25%", cards: "right" },
+  ],
+};
+
 function seatPlace(count: number, order: number): { left: string; top: string; cards: "left" | "right" } {
+  const preset = SEAT_LAYOUTS[count]?.[order];
+  if (preset) return preset;
   if (count <= 1) return { left: "50%", top: "6%", cards: "right" };
   const t = order / Math.max(1, count - 1);
-  const start = Math.PI * 1.12;
-  const end = Math.PI * 1.88;
+  const start = Math.PI * 1.18;
+  const end = Math.PI * 1.82;
   const ang = start + (end - start) * t;
-  const left = 50 + Math.cos(ang) * 39;
-  const top = 44 + Math.sin(ang) * 22;
-  return { left: `${left}%`, top: `${top}%`, cards: left < 50 ? "left" : "right" };
+  const left = 50 + Math.cos(ang) * 34;
+  const top = 18 + Math.sin(ang) * 14;
+  const edge = order === 0 || order === count - 1;
+  return {
+    left: `${left}%`,
+    top: `${top}%`,
+    cards: edge ? (left < 50 ? "right" : "left") : left < 50 ? "right" : "left",
+  };
 }
 
 export function TableScene({
@@ -180,10 +211,7 @@ function PaperOpponent({
           />
         </div>
       </div>
-      <span className="paper-nameplate">
-        {cast.name}
-        {seat.folded ? " · 弃" : ""}
-      </span>
+      <span className="paper-nameplate">{cast.name}</span>
       <span className="paper-opp-stack">
         <span className="paper-chip paper-chip-gold" />
         {seat.stack}
