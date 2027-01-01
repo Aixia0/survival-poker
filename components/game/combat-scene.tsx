@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { chestPickupRows, monsterFighterRows, playerFighterRows } from "@/components/game/pixel-art";
-import { PIXEL_PALETTE } from "@/components/game/sprites";
+import { HERO_FULL, mobAsset } from "@/components/game/paper-looks";
 import {
   createArena,
   remainingInWave,
@@ -12,32 +11,65 @@ import {
 } from "@/lib/game/arena";
 import { worldName } from "@/lib/game/combat";
 import type { ArenaPickup, CombatFight } from "@/lib/game/types";
-import { WEAPON_INFO, WEAPON_PIXELS } from "@/lib/game/weapons";
-import { worldById } from "@/lib/game/worlds";
+import { WEAPON_INFO } from "@/lib/game/weapons";
 
-const PALETTE = PIXEL_PALETTE;
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; color: string };
+type FloatText = { x: number; y: number; text: string; life: number };
 
-function drawSprite(
+const PARTICLE_CAP = 48;
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
+function drawPaperBody(
   ctx: CanvasRenderingContext2D,
-  rows: string[],
   x: number,
   y: number,
-  scale: number,
+  w: number,
+  h: number,
+  fill: string,
   flash: boolean,
 ) {
-  const width = (rows[0]?.length ?? 0) * scale;
-  const height = rows.length * scale;
-  const left = Math.round(x - width / 2);
-  const top = Math.round(y - height / 2);
-  for (let row = 0; row < rows.length; row += 1) {
-    const line = rows[row] ?? "";
-    for (let col = 0; col < line.length; col += 1) {
-      const cell = line[col] ?? ".";
-      if (cell === ".") continue;
-      ctx.fillStyle = flash ? "#f6e7c1" : (PALETTE[cell] ?? "#c4a574");
-      ctx.fillRect(left + col * scale, top + row * scale, scale, scale);
-    }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = flash ? "#fff6e4" : fill;
+  ctx.strokeStyle = "#4a3220";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.48);
+  ctx.quadraticCurveTo(-w * 0.55, h * 0.1, -w * 0.28, -h * 0.18);
+  ctx.quadraticCurveTo(0, -h * 0.52, w * 0.28, -h * 0.18);
+  ctx.quadraticCurveTo(w * 0.55, h * 0.1, 0, h * 0.48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSpriteOrShape(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  flash: boolean,
+) {
+  if (image) {
+    ctx.save();
+    if (flash) ctx.filter = "brightness(2)";
+    ctx.drawImage(image, x - w / 2, y - h / 2, w, h);
+    ctx.restore();
+    return;
   }
+  drawPaperBody(ctx, x, y, w, h, fill, flash);
 }
 
 export function CombatScene({
@@ -55,9 +87,22 @@ export function CombatScene({
   const stickRef = useRef<{ id: number; ox: number; oy: number } | null>(null);
   const finishedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
+  const particlesRef = useRef<Particle[]>([]);
+  const floatsRef = useRef<FloatText[]>([]);
+  const hpRef = useRef<Record<number, number>>({});
+  const playerHpRef = useRef(fight.playerMaxHp);
+  const shakeRef = useRef(0);
+  const tornRef = useRef(0);
+  const imagesRef = useRef<{ hero: HTMLImageElement | null; mob: HTMLImageElement | null; boss: HTMLImageElement | null }>({
+    hero: null,
+    mob: null,
+    boss: null,
+  });
+
   useEffect(() => {
     onFinishRef.current = onFinish;
   }, [onFinish]);
+
   const [hud, setHud] = useState({
     hp: fight.playerMaxHp,
     maxHp: fight.playerMaxHp,
@@ -72,11 +117,31 @@ export function CombatScene({
     pickups: 0,
     drops: 1,
     boss: false,
+    wavePause: 0,
+    torn: false,
   });
   const [stick, setStick] = useState({ active: false, x: 0, y: 0, dx: 0, dy: 0 });
 
   useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      loadImage(HERO_FULL),
+      loadImage(mobAsset(fight.worldId, false)),
+      loadImage(mobAsset(fight.worldId, true)),
+    ]).then(([hero, mob, boss]) => {
+      if (!cancelled) imagesRef.current = { hero, mob, boss };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fight.worldId]);
+
+  useEffect(() => {
     finishedRef.current = false;
+    particlesRef.current = [];
+    floatsRef.current = [];
+    hpRef.current = {};
+    playerHpRef.current = fight.playerMaxHp;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
@@ -122,6 +187,21 @@ export function CombatScene({
     let last = performance.now();
     let hudAt = 0;
 
+    const burst = (x: number, y: number, color: string) => {
+      for (let i = 0; i < 8; i += 1) {
+        if (particlesRef.current.length >= PARTICLE_CAP) particlesRef.current.shift();
+        const angle = (Math.PI * 2 * i) / 8;
+        particlesRef.current.push({
+          x,
+          y,
+          vx: Math.cos(angle) * (40 + i * 6),
+          vy: Math.sin(angle) * (40 + i * 6),
+          life: 0.45,
+          color,
+        });
+      }
+    };
+
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -138,65 +218,138 @@ export function CombatScene({
         const arena = arenaRef.current;
         const ctx = canvas.getContext("2d");
         if (ctx) {
-          const world = worldById(fight.worldId);
-          ctx.imageSmoothingEnabled = false;
-          ctx.fillStyle = world.ground;
+          const shakeX = shakeRef.current > 0 ? (Math.random() - 0.5) * 8 : 0;
+          const shakeY = shakeRef.current > 0 ? (Math.random() - 0.5) * 8 : 0;
+          shakeRef.current = Math.max(0, shakeRef.current - dt);
+          tornRef.current = Math.max(0, tornRef.current - dt);
+
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          ctx.setTransform(dpr, 0, 0, dpr, shakeX * dpr, shakeY * dpr);
+          ctx.imageSmoothingEnabled = true;
+
+          ctx.fillStyle = getComputedStyle(wrap).getPropertyValue("--world-main").trim() || "#7fb069";
           ctx.fillRect(0, 0, arena.width, arena.height);
-          ctx.fillStyle = world.sky;
-          ctx.globalAlpha = 0.35;
-          for (let x = 0; x < arena.width; x += 20) {
-            ctx.fillRect(x, 0, 10, arena.height);
+          ctx.fillStyle = "rgba(246, 232, 207, 0.12)";
+          for (let gx = 0; gx < arena.width; gx += 28) {
+            for (let gy = 0; gy < arena.height; gy += 28) {
+              if ((gx + gy) % 56 === 0) ctx.fillRect(gx, gy, 10, 10);
+            }
           }
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = "#c9843a";
-          ctx.globalAlpha = 0.18;
+
+          ctx.fillStyle = "#3e6b48";
+          ctx.strokeStyle = "#4a3220";
+          ctx.lineWidth = 3;
+          for (const [tx, ty] of [
+            [28, 36],
+            [arena.width - 36, 48],
+            [40, arena.height - 50],
+            [arena.width - 42, arena.height - 40],
+          ] as const) {
+            ctx.beginPath();
+            ctx.moveTo(tx, ty + 28);
+            ctx.lineTo(tx - 16, ty + 28);
+            ctx.lineTo(tx, ty - 18);
+            ctx.lineTo(tx + 16, ty + 28);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "#4a3220";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(8, 8, arena.width - 16, arena.height - 16);
+
+          ctx.fillStyle = "rgba(232, 135, 58, 0.16)";
           ctx.beginPath();
           ctx.arc(arena.playerX, arena.playerY, arena.attackRange, 0, Math.PI * 2);
           ctx.fill();
-          ctx.globalAlpha = 1;
 
           for (const drop of arena.drops) {
-            if (drop.pickup.kind === "chest") {
-              drawSprite(ctx, chestPickupRows, drop.x, drop.y, 3, false);
-            } else if (drop.pickup.kind === "weapon" && drop.pickup.weaponId) {
-              drawSprite(ctx, WEAPON_PIXELS[drop.pickup.weaponId], drop.x, drop.y, 3, false);
-            } else {
-              ctx.fillStyle = drop.pickup.kind === "gold" ? "#e0a45a" : "#c4a574";
-              ctx.fillRect(Math.round(drop.x - 6), Math.round(drop.y - 6), 12, 12);
-            }
+            ctx.fillStyle = drop.pickup.kind === "gold" ? "#e8c36a" : "#f6e8cf";
+            ctx.strokeStyle = "#4a3220";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(drop.x - 10, drop.y - 10, 20, 20, 4);
+            ctx.fill();
+            ctx.stroke();
           }
           for (const shot of arena.shots) {
-            ctx.fillStyle = "#e0a45a";
-            ctx.fillRect(Math.round(shot.x - 3), Math.round(shot.y - 3), 6, 6);
+            ctx.fillStyle = "#e8873a";
+            ctx.beginPath();
+            ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2);
+            ctx.fill();
           }
+
           for (const enemy of arena.enemies) {
-            drawSprite(
+            const prev = hpRef.current[enemy.id] ?? enemy.hp;
+            if (enemy.hp < prev) {
+              const dmg = Math.round(prev - enemy.hp);
+              floatsRef.current.push({ x: enemy.x, y: enemy.y - 28, text: `-${dmg}`, life: 0.7 });
+              burst(enemy.x, enemy.y, "#f6e8cf");
+              shakeRef.current = 0.12;
+            }
+            hpRef.current[enemy.id] = enemy.hp;
+            const size = enemy.boss ? 108 : 72;
+            drawSpriteOrShape(
               ctx,
-              monsterFighterRows(fight.monsterKind, enemy.boss),
+              enemy.boss ? imagesRef.current.boss : imagesRef.current.mob,
               enemy.x,
               enemy.y,
-              enemy.boss ? 4 : 3,
+              size,
+              size,
+              enemy.boss ? "#c0392b" : "#c4a15a",
               enemy.flash > 0,
             );
-            const barW = enemy.boss ? 36 : 22;
-            ctx.fillStyle = "#1a1008";
-            ctx.fillRect(enemy.x - barW / 2, enemy.y - (enemy.boss ? 34 : 22), barW, 4);
-            ctx.fillStyle = enemy.boss ? "#e0a45a" : "#c45b3a";
-            ctx.fillRect(
-              enemy.x - barW / 2,
-              enemy.y - (enemy.boss ? 34 : 22),
-              barW * (enemy.hp / enemy.maxHp),
-              4,
-            );
+            const barW = enemy.boss ? 64 : 44;
+            ctx.fillStyle = "#4a3220";
+            ctx.fillRect(enemy.x - barW / 2, enemy.y - size / 2 - 10, barW, 6);
+            ctx.fillStyle = enemy.boss ? "#e8873a" : "#c0392b";
+            ctx.fillRect(enemy.x - barW / 2, enemy.y - size / 2 - 10, barW * (enemy.hp / enemy.maxHp), 6);
           }
-          drawSprite(
+
+          if (arena.playerHp < playerHpRef.current) {
+            tornRef.current = 0.35;
+            shakeRef.current = 0.18;
+            burst(arena.playerX, arena.playerY, "#c0392b");
+          }
+          playerHpRef.current = arena.playerHp;
+
+          drawSpriteOrShape(
             ctx,
-            playerFighterRows,
+            imagesRef.current.hero,
             arena.playerX,
             arena.playerY,
-            3,
+            84,
+            112,
+            "#f6e8cf",
             arena.invuln > 0 && Math.floor(now / 80) % 2 === 0,
           );
+
+          particlesRef.current = particlesRef.current.filter((particle) => {
+            particle.life -= dt;
+            particle.x += particle.vx * dt;
+            particle.y += particle.vy * dt;
+            particle.vy += 80 * dt;
+            if (particle.life <= 0) return false;
+            ctx.globalAlpha = Math.max(0, particle.life * 2);
+            ctx.fillStyle = particle.color;
+            ctx.fillRect(particle.x, particle.y, 7, 7);
+            ctx.globalAlpha = 1;
+            return true;
+          });
+
+          floatsRef.current = floatsRef.current.filter((item) => {
+            item.life -= dt;
+            item.y -= 28 * dt;
+            if (item.life <= 0) return false;
+            ctx.font = "800 18px 'Microsoft YaHei', sans-serif";
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "#4a3220";
+            ctx.fillStyle = "#fff6e4";
+            ctx.strokeText(item.text, item.x, item.y);
+            ctx.fillText(item.text, item.x, item.y);
+            return true;
+          });
         }
 
         if (now - hudAt > 80) {
@@ -215,6 +368,8 @@ export function CombatScene({
             pickups: arena.collected.length,
             drops: arena.drops.length,
             boss: arena.wave >= arena.waveCount,
+            wavePause: arena.wavePause,
+            torn: tornRef.current > 0,
           });
         }
 
@@ -267,21 +422,21 @@ export function CombatScene({
     >
       <div className="combat-hud">
         <div>
-          <p className="text-[12px] tracking-[0.2em] text-[#c4a574]">
+          <p className="text-sm font-bold tracking-[0.12em]">
             割草开战 · {hud.boss ? fight.bossName : fight.enemyName}
           </p>
-          <p className="text-[12px] text-[#d8c39a]" data-testid="combat-wave">
+          <p className="text-sm" data-testid="combat-wave">
             {hud.boss ? "头目波" : `第 ${hud.wave}/${hud.waveCount} 波`} · 剩余 {hud.remaining}
           </p>
-          <p className="text-[12px] text-[#c4a574]">
+          <p className="text-sm">
             {weapon.name} · {worldName(fight.worldId)} · 击倒 {hud.kills} · 拾取 {hud.pickups}
           </p>
         </div>
-        <div className="pixel-hud justify-end text-right">
-          <span className="pixel-pill" data-testid="combat-hp">
+        <div className="paper-hud justify-end text-right">
+          <span className="paper-pill" data-testid="combat-hp">
             你 {hud.hp}/{hud.maxHp}
           </span>
-          <span className="pixel-pill" data-testid="combat-pickups">
+          <span className="paper-pill" data-testid="combat-pickups">
             地上 {hud.drops}
           </span>
         </div>
@@ -289,7 +444,7 @@ export function CombatScene({
 
       <div
         ref={wrapRef}
-        className="combat-arena"
+        className={`combat-arena ${hud.torn ? "is-torn" : ""}`}
         data-testid="combat-arena"
         data-player-x={hud.playerX}
         data-player-y={hud.playerY}
@@ -322,6 +477,21 @@ export function CombatScene({
         }}
       >
         <canvas ref={canvasRef} className="combat-canvas" data-testid="combat-canvas" />
+        {hud.wavePause > 0 ? (
+          <div className="combat-upgrade" data-testid="wave-upgrade-shell">
+            <p>波次间歇</p>
+            <p className="combat-upgrade-todo">TODO：三选一强化尚未接入玩法，这里只放扑克牌壳。</p>
+            <div className="combat-upgrade-cards">
+              {["甲", "乙", "丙"].map((label) => (
+                <div key={label} className="paper-card-face paper-card">
+                  <div className="paper-card-rank">{label}</div>
+                  <div className="paper-card-suit">纸</div>
+                  <div className="paper-card-rank paper-card-rank-end">{label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {stick.active ? (
           <div
             className="combat-stick"
