@@ -4,8 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CombatScene } from "@/components/game/combat-scene";
 import { HubScene } from "@/components/game/hub-scene";
-import { PaperAsset } from "@/components/game/paper-asset";
-import { paperCastBySeat, VILLAGE_LANDSCAPE_BG } from "@/components/game/paper-looks";
+import { paperCastBySeat } from "@/components/game/paper-looks";
 import { TableScene } from "@/components/game/table-scene";
 import { decideAiAction, recordAction, tellText, thinkTimeMs } from "@/lib/game/ai";
 import { finishCombat, startCombat, worldName } from "@/lib/game/combat";
@@ -27,7 +26,6 @@ import {
   type TableSeatInput,
 } from "@/lib/game/poker";
 import {
-  advanceStory,
   applyDailyGrant,
   backToVillage,
   buyBlueprint,
@@ -43,7 +41,6 @@ import {
   simulateBrokeGrant,
   simulateDemonPoker,
   simulateUnlockReady,
-  STORY_PAGES,
 } from "@/lib/game/survival";
 import type { ArenaPickup, GameState, PlayerAction, WorldId } from "@/lib/game/types";
 import { pokerXp, worldById } from "@/lib/game/worlds";
@@ -134,9 +131,10 @@ function buildTable(buyIn: number, worldId: WorldId, special: boolean, rng = Mat
 }
 
 export function GameApp() {
-  const [game, setGame] = useState<GameState>(() => createNewGame());
+  const [game, setGame] = useState<GameState>(() => ({ ...createNewGame(), screen: "village" as const }));
   const [hand, setHand] = useState<PokerHand | null>(null);
-  const [hasSave, setHasSave] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [showHint, setShowHint] = useState(false);
   const [tableReady, setTableReady] = useState(true);
   const [debug, setDebug] = useState(false);
   const settledHand = useRef<PokerHand | null>(null);
@@ -144,15 +142,21 @@ export function GameApp() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const saved = loadGame();
-      setHasSave(Boolean(saved && saved.screen !== "title"));
+      if (saved) {
+        setGame(applyDailyGrant({ ...saved, screen: "village" as const, activeCombat: null, specialHand: false }));
+      } else {
+        setGame((state) => applyDailyGrant(state));
+        setShowHint(true);
+      }
       setDebug(new URLSearchParams(window.location.search).get("debug") === "1");
+      setReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
-    if (game.screen !== "title") saveGame(game);
-  }, [game]);
+    if (ready) saveGame(game);
+  }, [game, ready]);
 
   useEffect(() => {
     if (!hand || hand.handOver) return;
@@ -216,14 +220,6 @@ export function GameApp() {
     return lines;
   }, [game.gold, world.minBuyIn]);
 
-  function startRun() {
-    const next = applyDailyGrant({ ...createNewGame(), screen: "story" as const, storyStep: 0 });
-    settledHand.current = null;
-    setHand(null);
-    setGame(next);
-    setHasSave(true);
-  }
-
   function sitDown(buyIn: number) {
     const current = worldById(game.currentWorld);
     const special = game.currentWorld === "demon";
@@ -259,28 +255,10 @@ export function GameApp() {
       <div key={game.screen} className="paper-transition" aria-hidden />
       <p className="paper-rotate-hint" aria-hidden>📱 横过来玩，画面更大</p>
       <div className="paper-stage">
-        {game.screen === "title" ? (
-          <TitleScreen
-            hasSave={hasSave}
-            onStart={startRun}
-            onContinue={() => {
-              const saved = loadGame();
-              if (saved) {
-                const restored =
-                  saved.screen === "poker" || saved.screen === "combat" || saved.screen === "buyin"
-                    ? { ...saved, screen: "village" as const, activeCombat: null, specialHand: false }
-                    : saved.screen === "story"
-                      ? saved
-                      : saved;
-                setGame(applyDailyGrant(restored));
-              }
-            }}
-          />
+        {ready && showHint && hubVisible ? (
+          <button type="button" onClick={() => setShowHint(false)} style={{position:"absolute",left:"50%",top:"12%",transform:"translateX(-50%)",zIndex:30,background:"#fdf3dc",border:"2px solid #4A3220",borderRadius:999,padding:"8px 16px",fontWeight:700,color:"#4A3220",boxShadow:"0 4px 0 rgba(74,50,32,.35)",cursor:"pointer"}}>👋 点牌桌入座打牌赚金，点村口小径出村割草（点我关闭）</button>
         ) : null}
-        {game.screen === "story" ? (
-          <StoryScreen game={game} onNext={() => setGame(advanceStory(game))} />
-        ) : null}
-        {hubVisible ? (
+        {ready && hubVisible ? (
           <HubScene
             game={game}
             panic={panic}
@@ -326,65 +304,6 @@ export function GameApp() {
         ) : null}
       </div>
     </main>
-  );
-}
-
-function TitleScreen({
-  hasSave,
-  onStart,
-  onContinue,
-}: {
-  hasSave: boolean;
-  onStart: () => void;
-  onContinue: () => void;
-}) {
-  return (
-    <section className="paper-title-screen" data-testid="title-screen">
-      <PaperAsset
-        className="title-hero"
-        src={VILLAGE_LANDSCAPE_BG}
-        alt="新手村纸景"
-        label="纸牌小镇"
-        emoji="🏘️"
-        width={320}
-        height={180}
-      />
-      <div className="paper-title-card">
-        <p className="text-sm font-bold tracking-[0.3em] text-[var(--world-deep)]">异界牌桌</p>
-        <h1 className="mt-3 text-4xl leading-tight">纸牌小镇</h1>
-        <p className="mt-4 text-[15px] leading-6">
-          你跌进一个推崇扑克的异世界。先听开场，再进新手村。之后是精灵林、矮人矿城、树人古森、兽人荒原、龙裔火山，最后到魔王城。
-        </p>
-      </div>
-      <div className="paper-title-actions">
-        <Button size="lg" className="h-12 px-5" onClick={onStart} data-testid="start-button">
-          开始旅程
-        </Button>
-        {hasSave ? (
-          <Button size="lg" variant="outline" className="h-12 px-5" onClick={onContinue} data-testid="continue-button">
-            继续上一局
-          </Button>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
-function StoryScreen({ game, onNext }: { game: GameState; onNext: () => void }) {
-  const page = STORY_PAGES[Math.min(game.storyStep, STORY_PAGES.length - 1)] ?? STORY_PAGES[0];
-  const last = game.storyStep >= STORY_PAGES.length - 1;
-  return (
-    <section className="paper-result-screen" data-testid="story-screen"><div className="paper-result-card">
-      <p className="text-sm font-bold tracking-[0.3em] text-[var(--world-deep)]">
-        开场 · {game.storyStep + 1}/{STORY_PAGES.length}
-      </p>
-      <h2 className="text-3xl">跌入异界</h2>
-      <p className="leading-6">{page}</p>
-      <Button className="paper-result-btn" onClick={onNext} data-testid="story-next">
-        {last ? "走进新手村" : "继续"}
-      </Button>
-      </div>
-    </section>
   );
 }
 
