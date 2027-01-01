@@ -27,19 +27,19 @@ npm run test:game
 
 ## 纸艺素材
 
-素材放在 `public/assets/paper/`。缺图时组件会画出同尺寸纸色块和名称，把真图按下面文件名放进去即可，不用改代码。
+素材放在 `public/assets/paper/`。透明单图在 `cut/`。缺图时组件会画出同尺寸纸色块和名称。
 
 | 文件 | 用途 |
 |---|---|
 | `paper-grain.png` | 256×256 纸纹平铺 |
-| `world_village_bg.webp` 等 | 各世界 9:16 背景 |
-| `opp_ali_bust.webp` 等 | 对手半身像 |
-| `opp_ali_full.webp` 等 | 对手全身 |
-| `hero_full.webp` | 主角纸片人 |
-| `mob_village_1.webp` / `mob_village_2.webp` | 村庄野犬 / 野猪 |
-| `weapon_wood-pistol.webp` 等 | 武器图标 |
+| `world_village_bg.webp` | 新手村 9:16 背景；其余世界暂用这张图加换色滤镜 |
+| `cut/opp_ali_bust.webp` 等 ×6 | 对手半身像 |
+| `cut/opp_ali_full.webp` 等 ×6 | 对手全身 |
+| `hero_full.webp` | 主角纸片人，尚未交付时割草用纸色剪影 |
+| `cut/mob_village_dog.webp` / `cut/mob_village_boar.webp` | 村庄野犬 / 野猪 |
+| `cut/weapon_1_wood.webp` … `cut/weapon_7_cannon.webp` | 7 把武器图标 |
 
-替换时保持文件名和路径不变。纸纹继续用 PNG；其余角色、背景、武器图用透明底 WebP。
+`opp_animal_bust_sheet.webp`、`opp_animal_full_sheet.webp`、`mob_village_sheet.webp`、`weapon_sheet.webp` 只作风格参考，不进界面。纸纹继续用 PNG；角色、背景、武器图用透明底 WebP。
 
 ## 规则摘要
 
