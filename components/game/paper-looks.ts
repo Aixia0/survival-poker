@@ -14,6 +14,9 @@ export const WORLD_BG: Record<WorldId, string> = {
   demon: VILLAGE_BG,
 };
 
+export const TAVERN_BG = `${PAPER_ASSET_ROOT}/tavern_table_bg.webp`;
+export const VILLAGE_LANDSCAPE_BG = `${PAPER_ASSET_ROOT}/world_village_landscape_bg.webp`;
+
 export const WEAPON_ICON: Record<WeaponId, string> = {
   "wood-pistol": `${PAPER_ASSET_ROOT}/cut/weapon_1_wood.webp`,
   "sand-nail": `${PAPER_ASSET_ROOT}/cut/weapon_2_nail.webp`,

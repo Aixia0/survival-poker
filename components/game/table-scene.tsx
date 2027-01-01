@@ -1,7 +1,7 @@
 "use client";
 
 import { PaperAsset } from "@/components/game/paper-asset";
-import { paperCastBySeat } from "@/components/game/paper-looks";
+import { paperCastBySeat, TAVERN_BG } from "@/components/game/paper-looks";
 import { PlayingCard } from "@/components/game/playing-card";
 import type { DrawHint } from "@/lib/game/draws";
 import type { PokerHand, Seat } from "@/lib/game/poker";
@@ -10,25 +10,25 @@ import type { WorldId } from "@/lib/game/types";
 
 const SEAT_LAYOUTS: Record<number, Array<{ left: string; top: string }>> = {
   4: [
-    { left: "15%", top: "27%" },
-    { left: "38%", top: "14%" },
-    { left: "62%", top: "14%" },
-    { left: "85%", top: "27%" },
+    { left: "9%", top: "36%" },
+    { left: "35%", top: "9%" },
+    { left: "65%", top: "9%" },
+    { left: "91%", top: "36%" },
   ],
   5: [
-    { left: "16%", top: "28%" },
-    { left: "31%", top: "16%" },
-    { left: "50%", top: "12%" },
-    { left: "69%", top: "16%" },
-    { left: "88%", top: "28%" },
+    { left: "8%", top: "38%" },
+    { left: "27%", top: "14%" },
+    { left: "50%", top: "7%" },
+    { left: "73%", top: "14%" },
+    { left: "92%", top: "38%" },
   ],
   6: [
-    { left: "11%", top: "27%" },
-    { left: "27%", top: "17%" },
-    { left: "42%", top: "12%" },
-    { left: "58%", top: "12%" },
-    { left: "73%", top: "17%" },
-    { left: "89%", top: "27%" },
+    { left: "7.5%", top: "40%" },
+    { left: "23%", top: "15%" },
+    { left: "41%", top: "7%" },
+    { left: "59%", top: "7%" },
+    { left: "77%", top: "15%" },
+    { left: "92.5%", top: "40%" },
   ],
 };
 
@@ -69,6 +69,8 @@ export function TableScene({
 
   return (
     <div className="paper-table-stage" data-testid="table-scene" data-world={worldId}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="paper-table-bg" src={TAVERN_BG} alt="" aria-hidden />
       <div className="paper-table-oval" aria-hidden={false}>
         <div className="paper-table-felt">
           <div className="paper-table-board" data-testid="board-cards">
@@ -189,10 +191,12 @@ function PaperOpponent({
           </div>
         ) : null}
       </div>
-      <span className="paper-nameplate">{cast.name}</span>
-      <span className="paper-opp-stack">
-        <span className="paper-chip paper-chip-gold" />
-        {seat.stack}
+      <span className="paper-seat-plate">
+        <span className="paper-nameplate">{cast.name}</span>
+        <span className="paper-opp-stack">
+          <span className="paper-chip paper-chip-gold" />
+          {seat.stack}
+        </span>
       </span>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { PAPER_CAST, WEAPON_ICON, WORLD_BG } from "@/components/game/paper-looks";
+import { PAPER_CAST, VILLAGE_LANDSCAPE_BG, WEAPON_ICON } from "@/components/game/paper-looks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -115,12 +115,12 @@ export function HubScene({
       <div className="hub-stage">
         <PaperAsset
           className="hub-bg"
-          src={WORLD_BG[game.currentWorld]}
+          src={VILLAGE_LANDSCAPE_BG}
           alt={`${world.name}纸景`}
           label={world.name}
           emoji="🏞️"
-          width={1080}
-          height={1920}
+          width={1920}
+          height={1080}
         />
         <div className="hub-sky-block" aria-hidden />
         <div className="hub-ground-block" aria-hidden />

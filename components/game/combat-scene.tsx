@@ -19,6 +19,71 @@ type FloatText = { x: number; y: number; text: string; life: number };
 
 const PARTICLE_CAP = 48;
 
+type WaveUpgrade = {
+  id: string;
+  icon: string;
+  name: string;
+  detail: string;
+  apply: (arena: ArenaState) => void;
+};
+
+const WAVE_UPGRADES: WaveUpgrade[] = [
+  {
+    id: "heal",
+    icon: "🍙",
+    name: "吃个饭团",
+    detail: "回复 35% 生命",
+    apply: (a) => { a.playerHp = Math.min(a.playerMaxHp, a.playerHp + Math.ceil(a.playerMaxHp * 0.35)); },
+  },
+  {
+    id: "damage",
+    icon: "💥",
+    name: "纸弹加料",
+    detail: "伤害 +2（本场）",
+    apply: (a) => { a.damageBonus += 2; a.damage += 2; },
+  },
+  {
+    id: "rapid",
+    icon: "⚡",
+    name: "手速拉满",
+    detail: "攻速 +18%（本场）",
+    apply: (a) => { a.cooldownScale *= 0.85; a.attackCooldown = Math.max(0.1, a.attackCooldown * 0.85); },
+  },
+  {
+    id: "speed",
+    icon: "👟",
+    name: "纸鞋轻功",
+    detail: "移速 +15%（本场）",
+    apply: (a) => { a.playerSpeed *= 1.15; },
+  },
+  {
+    id: "range",
+    icon: "🎯",
+    name: "眼神变好",
+    detail: "射程 +30（本场）",
+    apply: (a) => { a.attackRange += 30; },
+  },
+  {
+    id: "pellet",
+    icon: "✨",
+    name: "多打一发",
+    detail: "子弹 +1（本场）",
+    apply: (a) => { a.extraPellets += 1; a.pellets += 1; a.spread = Math.max(a.spread, 0.12); },
+  },
+  {
+    id: "maxhp",
+    icon: "❤️",
+    name: "纸甲加厚",
+    detail: "生命上限 +12 并回复 12",
+    apply: (a) => { a.playerMaxHp += 12; a.playerHp = Math.min(a.playerMaxHp, a.playerHp + 12); },
+  },
+];
+
+function upgradesForWave(wave: number): WaveUpgrade[] {
+  const start = ((wave - 1) * 3) % WAVE_UPGRADES.length;
+  return [0, 1, 2].map((i) => WAVE_UPGRADES[(start + i * 2) % WAVE_UPGRADES.length]);
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
@@ -301,6 +366,8 @@ export function CombatScene({
   const keysRef = useRef(new Set<string>());
   const stickRef = useRef<{ id: number; ox: number; oy: number } | null>(null);
   const finishedRef = useRef(false);
+  const choosingRef = useRef(false);
+  const chosenWaveRef = useRef(0);
   const onFinishRef = useRef(onFinish);
   const particlesRef = useRef<Particle[]>([]);
   const floatsRef = useRef<FloatText[]>([]);
@@ -344,6 +411,7 @@ export function CombatScene({
     torn: false,
   });
   const [stick, setStick] = useState({ active: false, x: 0, y: 0, dx: 0, dy: 0 });
+  const [choosing, setChoosing] = useState<{ wave: number; options: WaveUpgrade[] } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -363,6 +431,8 @@ export function CombatScene({
 
   useEffect(() => {
     finishedRef.current = false;
+    choosingRef.current = false;
+    chosenWaveRef.current = 0;
     particlesRef.current = [];
     floatsRef.current = [];
     hpRef.current = {};
@@ -439,7 +509,20 @@ export function CombatScene({
       if (keys.has("s") || keys.has("arrowdown")) dy += 1;
 
       if (arenaRef.current) {
-        arenaRef.current = stepArena(arenaRef.current, dt, { dx, dy });
+        const before = arenaRef.current;
+        if (
+          before.status === "fighting" &&
+          before.wavePause > 0 &&
+          before.wave < before.waveCount &&
+          chosenWaveRef.current !== before.wave &&
+          !choosingRef.current
+        ) {
+          choosingRef.current = true;
+          setChoosing({ wave: before.wave, options: upgradesForWave(before.wave) });
+        }
+        if (!choosingRef.current) {
+          arenaRef.current = stepArena(arenaRef.current, dt, { dx, dy });
+        }
         const arena = arenaRef.current;
         const ctx = canvas.getContext("2d");
         if (ctx) {
@@ -655,6 +738,18 @@ export function CombatScene({
     setStick({ active: true, x: originX, y: originY, dx: sx, dy: sy });
   }
 
+  function chooseUpgrade(upgrade: WaveUpgrade) {
+    const arena = arenaRef.current;
+    if (arena && choosingRef.current) {
+      upgrade.apply(arena);
+      chosenWaveRef.current = arena.wave;
+      playerHpRef.current = arena.playerHp;
+      setHud((prev) => ({ ...prev, hp: arena.playerHp, maxHp: arena.playerMaxHp }));
+    }
+    choosingRef.current = false;
+    setChoosing(null);
+  }
+
   const weapon = WEAPON_INFO[hud.weaponId];
 
   return (
@@ -723,17 +818,23 @@ export function CombatScene({
         }}
       >
         <canvas ref={canvasRef} className="combat-canvas" data-testid="combat-canvas" />
-        {hud.wavePause > 0 ? (
-          <div className="combat-upgrade" data-testid="wave-upgrade-shell">
-            <p>波次间歇</p>
-            <p className="combat-upgrade-todo">TODO：三选一强化尚未接入玩法，这里只放扑克牌壳。</p>
+        {choosing ? (
+          <div className="combat-upgrade" data-testid="wave-upgrade" onPointerDown={(e) => e.stopPropagation()}>
+            <p className="combat-upgrade-title">🎴 第 {choosing.wave} 波守住了 · 选一张强化牌</p>
+            <p className="combat-upgrade-sub">强化只在本场有效，选完迎接下一波</p>
             <div className="combat-upgrade-cards">
-              {["甲", "乙", "丙"].map((label) => (
-                <div key={label} className="paper-card-face paper-card">
-                  <div className="paper-card-rank">{label}</div>
-                  <div className="paper-card-suit">纸</div>
-                  <div className="paper-card-rank paper-card-rank-end">{label}</div>
-                </div>
+              {choosing.options.map((upgrade) => (
+                <button
+                  key={upgrade.id}
+                  type="button"
+                  className="combat-upgrade-card"
+                  data-testid={`upgrade-${upgrade.id}`}
+                  onClick={() => chooseUpgrade(upgrade)}
+                >
+                  <span className="combat-upgrade-icon" aria-hidden>{upgrade.icon}</span>
+                  <span className="combat-upgrade-name">{upgrade.name}</span>
+                  <span className="combat-upgrade-detail">{upgrade.detail}</span>
+                </button>
               ))}
             </div>
           </div>

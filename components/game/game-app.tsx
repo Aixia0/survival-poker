@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { CombatScene } from "@/components/game/combat-scene";
 import { HubScene } from "@/components/game/hub-scene";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { paperCastBySeat, WORLD_BG } from "@/components/game/paper-looks";
+import { paperCastBySeat, VILLAGE_LANDSCAPE_BG } from "@/components/game/paper-looks";
 import { TableScene } from "@/components/game/table-scene";
 import { decideAiAction, recordAction, tellText, thinkTimeMs } from "@/lib/game/ai";
 import { finishCombat, startCombat, worldName } from "@/lib/game/combat";
@@ -257,13 +257,8 @@ export function GameApp() {
   return (
     <main className="paper-shell min-h-dvh" data-world={game.currentWorld}>
       <div key={game.screen} className="paper-transition" aria-hidden />
-      <div
-        className={
-          game.screen === "poker" || game.screen === "combat" || hubVisible
-            ? "mx-auto flex min-h-dvh w-full max-w-[430px] flex-col"
-            : "mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-3 py-4"
-        }
-      >
+      <p className="paper-rotate-hint" aria-hidden>📱 横过来玩，画面更大</p>
+      <div className="paper-stage">
         {game.screen === "title" ? (
           <TitleScreen
             hasSave={hasSave}
@@ -321,6 +316,7 @@ export function GameApp() {
         ) : null}
         {game.screen === "combat" && game.activeCombat ? (
           <CombatScene
+            key={`${game.activeCombat.worldId}-${game.activeCombat.seed}`}
             fight={game.activeCombat}
             onFinish={(won, pickups: ArenaPickup[]) => setGame((state) => finishCombat(state, won, pickups))}
           />
@@ -343,24 +339,24 @@ function TitleScreen({
   onContinue: () => void;
 }) {
   return (
-    <section className="flex flex-1 flex-col justify-center gap-6 py-8" data-testid="title-screen">
+    <section className="paper-title-screen" data-testid="title-screen">
       <PaperAsset
         className="title-hero"
-        src={WORLD_BG.village}
+        src={VILLAGE_LANDSCAPE_BG}
         alt="新手村纸景"
         label="纸牌小镇"
         emoji="🏘️"
         width={320}
         height={180}
       />
-      <div>
+      <div className="paper-title-card">
         <p className="text-sm font-bold tracking-[0.3em] text-[var(--world-deep)]">异界牌桌</p>
         <h1 className="mt-3 text-4xl leading-tight">纸牌小镇</h1>
         <p className="mt-4 text-[15px] leading-6">
           你跌进一个推崇扑克的异世界。先听开场，再进新手村。之后是精灵林、矮人矿城、树人古森、兽人荒原、龙裔火山，最后到魔王城。
         </p>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="paper-title-actions">
         <Button size="lg" className="h-12 px-5" onClick={onStart} data-testid="start-button">
           开始旅程
         </Button>
@@ -378,15 +374,16 @@ function StoryScreen({ game, onNext }: { game: GameState; onNext: () => void }) 
   const page = STORY_PAGES[Math.min(game.storyStep, STORY_PAGES.length - 1)] ?? STORY_PAGES[0];
   const last = game.storyStep >= STORY_PAGES.length - 1;
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 py-8" data-testid="story-screen">
+    <section className="paper-result-screen" data-testid="story-screen"><div className="paper-result-card">
       <p className="text-sm font-bold tracking-[0.3em] text-[var(--world-deep)]">
         开场 · {game.storyStep + 1}/{STORY_PAGES.length}
       </p>
       <h2 className="text-3xl">跌入异界</h2>
       <p className="leading-6">{page}</p>
-      <Button className="w-fit" onClick={onNext} data-testid="story-next">
+      <Button className="paper-result-btn" onClick={onNext} data-testid="story-next">
         {last ? "走进新手村" : "继续"}
       </Button>
+      </div>
     </section>
   );
 }
@@ -441,6 +438,7 @@ function PokerScreen({
         logs={logs}
       />
 
+      <div className="paper-control-row">
       <div className="paper-raise-bar">
         <label className="paper-raise-label">
           加注到 {raiseTo}
@@ -509,66 +507,75 @@ function PokerScreen({
           加注
         </Button>
       </div>
+      </div>
     </section>
   );
 }
 
 function CombatResultScreen({ game, onContinue }: { game: GameState; onContinue: () => void }) {
   const result = game.lastCombat!;
+  const title = result.finaleWon ? "🏆 魔王倒下了" : result.won ? "🎉 这场打赢了" : "🍂 这场没守住";
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4" data-testid="combat-result">
-      <p className="text-sm font-bold tracking-[0.3em]">{worldName(result.worldId)}</p>
-      <h2 className="text-3xl">{result.finaleWon ? "魔王倒下了" : result.won ? "这场打赢了" : "这场没守住"}</h2>
-      <p className="leading-6">
-        金币变化 {result.goldDelta > 0 ? "+" : ""}
-        {result.goldDelta}，现在 {result.goldAfter} 金。经验 +{result.xpGain}，等级 {result.levelBefore} → {result.levelAfter}。
-        本场临时拾取 {result.pickups.length} 件，离场后不带走。
-        {result.unlockedWorld ? ` ${worldName(result.unlockedWorld)}开通了。` : ""}
-      </p>
-      <Button className="w-fit" onClick={onContinue} data-testid="combat-continue">
-        继续
-      </Button>
+    <section className="paper-result-screen" data-testid="combat-result">
+      <div className="paper-result-card">
+        <p className="paper-result-kicker">{worldName(result.worldId)} · 村外守卫战</p>
+        <h2 className="paper-result-title">{title}</h2>
+        <div className="paper-result-pills">
+          <span className="paper-result-pill is-gold">
+            <span className="paper-chip paper-chip-gold" aria-hidden />
+            金币 {result.goldDelta > 0 ? "+" : ""}{result.goldDelta} · 现有 {result.goldAfter}
+          </span>
+          <span className="paper-result-pill is-xp">⭐ 经验 +{result.xpGain}</span>
+          <span className="paper-result-pill">
+            等级 {result.levelBefore} → {result.levelAfter}
+            {result.levelAfter > result.levelBefore ? " · 升级啦" : ""}
+          </span>
+          <span className="paper-result-pill">🧺 临时拾取 {result.pickups.length} 件</span>
+        </div>
+        <p className="paper-result-detail">
+          临时拾取离场后不带走。
+          {result.unlockedWorld ? `${worldName(result.unlockedWorld)}开通了，去告示牌看看。` : ""}
+        </p>
+        <Button className="paper-result-btn" onClick={onContinue} data-testid="combat-continue">
+          回村里
+        </Button>
+      </div>
     </section>
   );
 }
 
 function ResultScreen({ game, onContinue }: { game: GameState; onContinue: () => void }) {
   const result = game.lastResult!;
-  const title = result.split ? "这手分池" : result.won ? "底池归你" : "这手没守住";
-  const extra = result.unlockedWorld
-    ? ` ${worldName(result.unlockedWorld)}开通了。`
-    : ` 连胜 ${result.worldStreak}。`;
+  const title = result.split ? "🤝 这手分池" : result.won ? "🎉 底池归你" : "🍂 这手没守住";
   return (
-    <NoticeScreen
-      kicker={`${result.special ? "特殊牌 · " : ""}${worldName(result.worldId)} · ${result.tableSize} 人桌`}
-      title={title}
-      detail={`${result.playerLabel}。赢家：${result.winnerLabel}。金币变化 ${result.delta > 0 ? "+" : ""}${result.delta}。经验已入账，等级 ${result.levelBefore} → ${result.levelAfter}。${extra}`}
-      onContinue={onContinue}
-    />
-  );
-}
-
-function NoticeScreen({
-  kicker,
-  title,
-  detail,
-  onContinue,
-  action = "继续",
-}: {
-  kicker: string;
-  title: string;
-  detail: string;
-  onContinue: () => void;
-  action?: string;
-}) {
-  return (
-    <section className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4" data-testid="hand-result">
-      <p className="text-sm font-bold tracking-[0.3em]">{kicker}</p>
-      <h2 className="text-3xl">{title}</h2>
-      <p className="leading-6">{detail}</p>
-      <Button className="w-fit" onClick={onContinue}>
-        {action}
-      </Button>
+    <section className="paper-result-screen" data-testid="hand-result">
+      <div className="paper-result-card">
+        <p className="paper-result-kicker">
+          {result.special ? "特殊牌 · " : ""}{worldName(result.worldId)} · {result.tableSize} 人桌
+        </p>
+        <h2 className="paper-result-title">{title}</h2>
+        <div className="paper-result-pills">
+          <span className="paper-result-pill">🃏 你的牌 · {result.playerLabel}</span>
+          <span className="paper-result-pill is-gold">
+            <span className="paper-chip paper-chip-gold" aria-hidden />
+            金币 {result.delta > 0 ? "+" : ""}{result.delta}
+          </span>
+          <span className="paper-result-pill is-xp">⭐ 经验 +{result.xpGain}</span>
+          <span className="paper-result-pill">
+            等级 {result.levelBefore} → {result.levelAfter}
+            {result.levelAfter > result.levelBefore ? " · 升级啦" : ""}
+          </span>
+        </div>
+        <p className="paper-result-detail">
+          赢家：{result.winnerLabel}。
+          {result.unlockedWorld
+            ? `${worldName(result.unlockedWorld)}开通了，去告示牌看看。`
+            : `当前连胜 ${result.worldStreak}。`}
+        </p>
+        <Button className="paper-result-btn" onClick={onContinue}>
+          回村里
+        </Button>
+      </div>
     </section>
   );
 }
