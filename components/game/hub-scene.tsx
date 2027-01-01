@@ -266,90 +266,155 @@ export function HubScene({
             <DialogTitle>武器、材料和图纸</DialogTitle>
             <DialogDescription>现货随时能买。图纸加材料可以自己打。</DialogDescription>
           </DialogHeader>
+          <p className="hub-shop-gold">
+            <span className="paper-chip paper-chip-gold" aria-hidden />
+            你有 {game.gold} 金
+          </p>
           <div className="hub-shop-grid">
             <section>
-              <h3>武器</h3>
+              <h3 className="hub-shop-title"><span>武器</span></h3>
               {SHOP_WEAPON_IDS.map((id) => {
                 const item = WEAPON_INFO[id];
                 const owned = game.weapons.includes(id);
+                const equipped = game.equippedWeapon === id;
+                const afford = game.gold >= item.price;
                 return (
                   <button
                     key={id}
                     type="button"
-                    className="hub-trade-card"
-                    disabled={owned ? game.equippedWeapon === id : game.gold < item.price}
+                    className={`hub-trade-card ${owned ? "is-owned" : ""} ${!owned && !afford ? "is-poor" : ""}`}
+                    disabled={owned ? equipped : !afford}
                     onClick={() => (owned ? onEquip(id) : onBuyWeapon(id))}
                     data-testid={`buy-weapon-${id}`}
                   >
-                    <PaperAsset src={WEAPON_ICON[id]} alt={item.name} label={item.name} emoji="🔫" width={48} height={48} />
-                    <span>
-                      {owned ? `${item.name} · 已有` : `${item.name} · ${item.price} 金`}
+                    <span className="hub-trade-icon">
+                      <PaperAsset src={WEAPON_ICON[id]} alt={item.name} label={item.name} emoji="🔫" width={64} height={44} />
+                    </span>
+                    <span className="hub-trade-main">
+                      <span className="hub-trade-name">{item.name}</span>
+                      <span className="hub-trade-detail">{item.detail}</span>
+                    </span>
+                    {equipped ? (
+                      <span className="hub-trade-badge is-equipped">已装备</span>
+                    ) : owned ? (
+                      <span className="hub-trade-badge">已有 · 换上</span>
+                    ) : (
+                      <span className="hub-trade-price">
+                        <span className="paper-chip paper-chip-gold" aria-hidden />
+                        {item.price} 金
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </section>
+            <section>
+              <h3 className="hub-shop-title"><span>材料</span></h3>
+              {MATERIAL_IDS.map((id) => {
+                const afford = game.gold >= MATERIAL_INFO[id].price;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`hub-trade-card ${afford ? "" : "is-poor"}`}
+                    disabled={!afford}
+                    onClick={() => onBuyMaterial(id)}
+                    data-testid={`buy-material-${id}`}
+                  >
+                    <span className="hub-trade-icon hub-trade-emoji" aria-hidden>
+                      {id === "scrap" ? "🧱" : id === "powder" ? "🧨" : "💎"}
+                    </span>
+                    <span className="hub-trade-main">
+                      <span className="hub-trade-name">
+                        {MATERIAL_INFO[id].name}
+                        <span className="hub-trade-count">现有 {game.materials[id]}</span>
+                      </span>
+                      <span className="hub-trade-detail">{MATERIAL_INFO[id].detail}</span>
+                    </span>
+                    <span className="hub-trade-price">
+                      <span className="paper-chip paper-chip-gold" aria-hidden />
+                      {MATERIAL_INFO[id].price} 金
                     </span>
                   </button>
                 );
               })}
             </section>
             <section>
-              <h3>材料</h3>
-              {MATERIAL_IDS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="hub-trade-card"
-                  disabled={game.gold < MATERIAL_INFO[id].price}
-                  onClick={() => onBuyMaterial(id)}
-                  data-testid={`buy-material-${id}`}
-                >
-                  <span className="hub-trade-emoji">📦</span>
-                  <span>
-                    {MATERIAL_INFO[id].name} · {MATERIAL_INFO[id].price} 金 · 现有 {game.materials[id]}
-                  </span>
-                </button>
-              ))}
-            </section>
-            <section>
-              <h3>图纸与锻造</h3>
+              <h3 className="hub-shop-title"><span>图纸与锻造</span></h3>
               {BLUEPRINT_IDS.map((id) => {
                 const print = BLUEPRINT_INFO[id];
                 const ownedPrint = game.blueprints[id];
                 const crafted = game.weapons.includes(print.weaponId);
+                const afford = game.gold >= print.price;
+                const craftable = canCraft(game.blueprints, game.materials, game.weapons, id);
                 return (
                   <div key={id} className="hub-print-block">
                     <button
                       type="button"
-                      className="hub-trade-card"
-                      disabled={ownedPrint || game.gold < print.price}
+                      className={`hub-trade-card ${ownedPrint ? "is-owned" : ""} ${!ownedPrint && !afford ? "is-poor" : ""}`}
+                      disabled={ownedPrint || !afford}
                       onClick={() => onBuyBlueprint(id)}
                       data-testid={`buy-print-${id}`}
                     >
-                      {ownedPrint ? `${print.name} · 已有` : `${print.name} · ${print.price} 金`}
+                      <span className="hub-trade-icon hub-trade-emoji" aria-hidden>📜</span>
+                      <span className="hub-trade-main">
+                        <span className="hub-trade-name">{print.name}</span>
+                        <span className="hub-trade-detail">{print.detail}</span>
+                      </span>
+                      {ownedPrint ? (
+                        <span className="hub-trade-badge">已有</span>
+                      ) : (
+                        <span className="hub-trade-price">
+                          <span className="paper-chip paper-chip-gold" aria-hidden />
+                          {print.price} 金
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
-                      className="hub-trade-card"
-                      disabled={!canCraft(game.blueprints, game.materials, game.weapons, id)}
+                      className={`hub-trade-card is-craft ${crafted ? "is-owned" : ""} ${!crafted && !craftable ? "is-poor" : ""}`}
+                      disabled={!craftable}
                       onClick={() => onCraft(id)}
                       data-testid={`craft-${id}`}
                     >
-                      {crafted ? `${WEAPON_INFO[print.weaponId].name} · 已打出` : `按图打造 ${WEAPON_INFO[print.weaponId].name}`}
+                      <span className="hub-trade-icon">
+                        <PaperAsset src={WEAPON_ICON[print.weaponId]} alt={WEAPON_INFO[print.weaponId].name} label={WEAPON_INFO[print.weaponId].name} width={64} height={44} />
+                      </span>
+                      <span className="hub-trade-main">
+                        <span className="hub-trade-name">
+                          {crafted ? WEAPON_INFO[print.weaponId].name : `按图打造 ${WEAPON_INFO[print.weaponId].name}`}
+                        </span>
+                        <span className="hub-trade-detail">
+                          需废铁 {print.cost.scrap} · 火药 {print.cost.powder} · 晶核 {print.cost.core}
+                        </span>
+                      </span>
+                      {crafted ? <span className="hub-trade-badge">已打出</span> : null}
                     </button>
                   </div>
                 );
               })}
             </section>
             <section>
-              <h3>已有武器</h3>
+              <h3 className="hub-shop-title"><span>已有武器</span></h3>
               {WEAPON_IDS.filter((id) => game.weapons.includes(id)).map((id) => (
                 <button
                   key={id}
                   type="button"
-                  className="hub-trade-card"
+                  className={`hub-trade-card is-owned ${game.equippedWeapon === id ? "is-equipped-card" : ""}`}
                   disabled={game.equippedWeapon === id}
                   onClick={() => onEquip(id)}
                   data-testid={`equip-${id}`}
                 >
-                  <PaperAsset src={WEAPON_ICON[id]} alt={WEAPON_INFO[id].name} label={WEAPON_INFO[id].name} width={40} height={40} />
-                  {game.equippedWeapon === id ? `${WEAPON_INFO[id].name} · 手上` : `${WEAPON_INFO[id].name} · 换上`}
+                  <span className="hub-trade-icon">
+                    <PaperAsset src={WEAPON_ICON[id]} alt={WEAPON_INFO[id].name} label={WEAPON_INFO[id].name} width={64} height={44} />
+                  </span>
+                  <span className="hub-trade-main">
+                    <span className="hub-trade-name">{WEAPON_INFO[id].name}</span>
+                    <span className="hub-trade-detail">{WEAPON_INFO[id].detail}</span>
+                  </span>
+                  <span className={`hub-trade-badge ${game.equippedWeapon === id ? "is-equipped" : ""}`}>
+                    {game.equippedWeapon === id ? "已装备 · 手上" : "换上"}
+                  </span>
                 </button>
               ))}
             </section>

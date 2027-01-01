@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { HERO_FULL, mobAsset, PAPER_GRAIN, WEAPON_ICON, WORLD_BG } from "@/components/game/paper-looks";
+import { HERO_FULL, mobAsset, PAPER_GRAIN, WEAPON_ICON } from "@/components/game/paper-looks";
 import {
   createArena,
   remainingInWave,
@@ -28,28 +28,54 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawPaperBody(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string,
-  flash: boolean,
-) {
+function drawGroundShadow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
+  ctx.save();
+  ctx.fillStyle = "rgba(46, 32, 18, 0.32)";
+  ctx.beginPath();
+  ctx.ellipse(x, y, w / 2, Math.max(5, w * 0.11), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 素材缺失时的纸片小人兜底：兔耳+黄毛衣，绝不渲染成空白块。 */
+function drawPaperHero(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, flash: boolean) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = flash ? "#fff6e4" : fill;
-  ctx.strokeStyle = "#4a3220";
   ctx.lineWidth = 3;
+  ctx.strokeStyle = "#4a3220";
+  const skin = flash ? "#fff6e4" : "#fff1f2";
+  // 兔耳
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.ellipse(side * w * 0.16, -h * 0.42, w * 0.11, h * 0.16, side * 0.18, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f4a7b9";
+    ctx.beginPath();
+    ctx.ellipse(side * w * 0.16, -h * 0.42, w * 0.05, h * 0.1, side * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 头
+  ctx.fillStyle = skin;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.48);
-  ctx.quadraticCurveTo(-w * 0.55, h * 0.1, -w * 0.28, -h * 0.18);
-  ctx.quadraticCurveTo(0, -h * 0.52, w * 0.28, -h * 0.18);
-  ctx.quadraticCurveTo(w * 0.55, h * 0.1, 0, h * 0.48);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  ctx.ellipse(0, -h * 0.2, w * 0.3, h * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#4a3220";
+  for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * w * 0.11, -h * 0.22, 3, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = "#f4a7b9";
+  for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * w * 0.2, -h * 0.14, 6, 4, 0, 0, Math.PI * 2); ctx.fill(); }
+  // 黄毛衣身体
+  ctx.fillStyle = flash ? "#fff6e4" : "#e8b13a";
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.28, -h * 0.02, w * 0.56, h * 0.34, 14);
+  ctx.fill(); ctx.stroke();
+  // 脚
+  ctx.fillStyle = "#2a7f8e";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(side * w * 0.14, h * 0.4, w * 0.13, h * 0.07, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -62,30 +88,193 @@ function drawSpriteOrShape(
   h: number,
   fill: string,
   flash: boolean,
-) {
+): { dw: number; dh: number } {
   if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
-    ctx.save();
-    if (flash) ctx.filter = "brightness(2)";
     const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
     const dw = image.naturalWidth * scale;
     const dh = image.naturalHeight * scale;
+    ctx.save();
+    ctx.shadowColor = "rgba(46, 32, 18, 0.45)";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 3;
+    if (flash) ctx.filter = "brightness(2)";
     ctx.drawImage(image, x - dw / 2, y - dh / 2, dw, dh);
     ctx.restore();
-    return;
+    return { dw, dh };
   }
-  drawPaperBody(ctx, x, y, w, h, fill, flash);
+  if (fill === "#f6e8cf") {
+    drawPaperHero(ctx, x, y, w, h, flash);
+  } else {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = flash ? "#fff6e4" : fill;
+    ctx.strokeStyle = "#4a3220";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * 0.42, h * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#4a3220";
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * w * 0.14, -h * 0.08, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+  return { dw: w * 0.8, dh: h * 0.85 };
 }
 
-function drawCover(
+/** 纸艺草地战场：分层波浪草地+小径+纸树/栅栏/花草，不用村庄全景图。 */
+function drawGrassField(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
   width: number,
   height: number,
+  worldId: CombatFight["worldId"],
 ) {
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-  const dw = image.naturalWidth * scale;
-  const dh = image.naturalHeight * scale;
-  ctx.drawImage(image, (width - dw) / 2, (height - dh) / 2, dw, dh);
+  const palettes: Record<string, string[]> = {
+    village: ["#a8c686", "#8fb573", "#77a35f", "#5f8f4e"],
+    elf: ["#9fd3a8", "#7cbf8e", "#5da873", "#478c5c"],
+    dwarf: ["#c2b280", "#a89a68", "#8f8157", "#756845"],
+    treant: ["#7fae7a", "#64955f", "#4d7d4a", "#3a653c"],
+    orc: ["#d6bd7d", "#c2a55e", "#a98c48", "#8f743a"],
+    dragon: ["#8a6a58", "#75564a", "#5f453e", "#4a3630"],
+    demon: ["#7a6a8a", "#645374", "#50425f", "#3e334a"],
+  };
+  const bands = palettes[worldId] ?? palettes.village;
+  ctx.fillStyle = bands[0];
+  ctx.fillRect(0, 0, width, height);
+  // 分层波浪草地（剪纸层叠）
+  for (let i = 1; i < bands.length; i += 1) {
+    const baseY = (height / bands.length) * i;
+    ctx.fillStyle = bands[i];
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, baseY + Math.sin(i * 2.1) * 14);
+    for (let x = 0; x <= width; x += 24) {
+      ctx.lineTo(x, baseY + Math.sin(x / 70 + i * 2.1) * 14);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(74, 50, 32, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  // 奶油小径斜穿
+  ctx.save();
+  ctx.strokeStyle = "rgba(246, 232, 207, 0.75)";
+  ctx.lineWidth = Math.max(34, width * 0.11);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(width * 0.18, height + 20);
+  ctx.quadraticCurveTo(width * 0.42, height * 0.55, width * 0.72, -20);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(74, 50, 32, 0.18)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 10]);
+  ctx.stroke();
+  ctx.restore();
+  // 确定性散布：草丛/小花/石头
+  let seed = 42;
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 46; i += 1) {
+    const x = 16 + rand() * (width - 32);
+    const y = 16 + rand() * (height - 32);
+    const kind = i % 3;
+    if (kind === 0) {
+      ctx.strokeStyle = "rgba(46, 90, 52, 0.8)";
+      ctx.lineWidth = 2.5;
+      for (const dx of [-5, 0, 5]) {
+        ctx.beginPath(); ctx.moveTo(x + dx, y); ctx.quadraticCurveTo(x + dx * 1.6, y - 8, x + dx * 2, y - 13); ctx.stroke();
+      }
+    } else if (kind === 1) {
+      ctx.fillStyle = ["#f4a7b9", "#fff6e4", "#e8873a"][i % 3];
+      for (let petal = 0; petal < 5; petal += 1) {
+        const a = (Math.PI * 2 * petal) / 5;
+        ctx.beginPath(); ctx.arc(x + Math.cos(a) * 4, y + Math.sin(a) * 4, 3.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = "#e8c36a";
+      ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(190, 175, 150, 0.9)";
+      ctx.strokeStyle = "rgba(74, 50, 32, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(x, y, 7, 4.5, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+  // 四角纸树（层叠圆冠+树干）
+  const tree = (tx: number, ty: number, s: number) => {
+    ctx.fillStyle = "#6f4726";
+    ctx.strokeStyle = "#4a3220";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(tx - 5 * s, ty, 10 * s, 30 * s, 4); ctx.fill(); ctx.stroke();
+    const greens = ["#3e6b48", "#4d8257", "#5f9a68"];
+    greens.forEach((green, layer) => {
+      ctx.fillStyle = green;
+      const r = (30 - layer * 7) * s;
+      const cy = ty - 6 * s - layer * 13 * s;
+      for (const [ox, oy] of [[-r * 0.55, 4], [r * 0.55, 4], [0, -r * 0.45]] as const) {
+        ctx.beginPath(); ctx.arc(tx + ox, cy + oy * s, r * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    });
+  };
+  tree(34, 64, 1);
+  tree(width - 36, 58, 0.9);
+  tree(30, height - 44, 0.85);
+  tree(width - 34, height - 52, 1);
+  // 两侧栅栏
+  ctx.fillStyle = "#9a683c";
+  ctx.strokeStyle = "#4a3220";
+  ctx.lineWidth = 2;
+  for (const fx of [10, width - 22]) {
+    for (let fy = height * 0.3; fy < height * 0.72; fy += 34) {
+      ctx.beginPath(); ctx.roundRect(fx, fy, 12, 26, 3); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillRect(fx - 2, height * 0.3 + 8, 16, 5);
+    ctx.fillRect(fx - 2, height * 0.68, 16, 5);
+  }
+  // 深棕纸框
+  ctx.strokeStyle = "#4a3220";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(6, 6, width - 12, height - 12);
+}
+
+function drawDrop(ctx: CanvasRenderingContext2D, x: number, y: number, kind: ArenaPickup["kind"], now: number) {
+  const bob = Math.sin(now / 260 + x) * 3;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+  glow.addColorStop(0, "rgba(255, 227, 150, 0.85)");
+  glow.addColorStop(1, "rgba(255, 227, 150, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#4a3220";
+  ctx.lineWidth = 2.5;
+  if (kind === "gold") {
+    ctx.fillStyle = "#e8c36a";
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#8a5a1e";
+    ctx.font = "800 13px 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("金", 0, 1);
+  } else if (kind === "chest") {
+    ctx.fillStyle = "#9a683c";
+    ctx.beginPath(); ctx.roundRect(-14, -8, 28, 20, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c98d4e";
+    ctx.beginPath(); ctx.roundRect(-14, -14, 28, 10, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e8c36a";
+    ctx.beginPath(); ctx.roundRect(-4, -6, 8, 10, 2); ctx.fill(); ctx.stroke();
+  } else if (kind === "weapon") {
+    ctx.fillStyle = "#fff6e4";
+    ctx.beginPath(); ctx.roundRect(-13, -13, 26, 26, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#4a3220";
+    ctx.font = "800 14px 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("枪", 0, 1);
+  } else {
+    ctx.fillStyle = "#b08954";
+    ctx.beginPath(); ctx.roundRect(-12, -10, 24, 20, 4); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(74, 50, 32, 0.6)";
+    ctx.beginPath(); ctx.moveTo(-12, -2); ctx.lineTo(12, -2); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function worldMobFilter(worldId: CombatFight["worldId"]): string {
@@ -123,14 +312,12 @@ export function CombatScene({
     hero: HTMLImageElement | null;
     mob: HTMLImageElement | null;
     boss: HTMLImageElement | null;
-    bg: HTMLImageElement | null;
     grain: HTMLImageElement | null;
     weapon: HTMLImageElement | null;
   }>({
     hero: null,
     mob: null,
     boss: null,
-    bg: null,
     grain: null,
     weapon: null,
   });
@@ -164,11 +351,10 @@ export function CombatScene({
       loadImage(HERO_FULL),
       loadImage(mobAsset(fight.worldId, false)),
       loadImage(mobAsset(fight.worldId, true)),
-      loadImage(WORLD_BG[fight.worldId]),
       loadImage(PAPER_GRAIN),
       loadImage(WEAPON_ICON[fight.weaponId]),
-    ]).then(([hero, mob, boss, bg, grain, weapon]) => {
-      if (!cancelled) imagesRef.current = { hero, mob, boss, bg, grain, weapon };
+    ]).then(([hero, mob, boss, grain, weapon]) => {
+      if (!cancelled) imagesRef.current = { hero, mob, boss, grain, weapon };
     });
     return () => {
       cancelled = true;
@@ -267,22 +453,11 @@ export function CombatScene({
           ctx.setTransform(dpr, 0, 0, dpr, shakeX * dpr, shakeY * dpr);
           ctx.imageSmoothingEnabled = true;
 
-          const bg = imagesRef.current.bg;
-          if (bg && bg.naturalWidth > 0) {
-            ctx.save();
-            ctx.filter = worldMobFilter(fight.worldId);
-            drawCover(ctx, bg, arena.width, arena.height);
-            ctx.restore();
-            ctx.fillStyle = "rgba(62, 107, 72, 0.28)";
-            ctx.fillRect(0, 0, arena.width, arena.height);
-          } else {
-            ctx.fillStyle = getComputedStyle(wrap).getPropertyValue("--world-main").trim() || "#7fb069";
-            ctx.fillRect(0, 0, arena.width, arena.height);
-          }
+          drawGrassField(ctx, arena.width, arena.height, fight.worldId);
           const grain = imagesRef.current.grain;
           if (grain && grain.naturalWidth > 0) {
             ctx.save();
-            ctx.globalAlpha = 0.28;
+            ctx.globalAlpha = 0.08;
             ctx.globalCompositeOperation = "multiply";
             for (let gx = 0; gx < arena.width; gx += grain.naturalWidth) {
               for (let gy = 0; gy < arena.height; gy += grain.naturalHeight) {
@@ -291,34 +466,6 @@ export function CombatScene({
             }
             ctx.restore();
           }
-          ctx.fillStyle = "rgba(246, 232, 207, 0.12)";
-          for (let gx = 0; gx < arena.width; gx += 28) {
-            for (let gy = 0; gy < arena.height; gy += 28) {
-              if ((gx + gy) % 56 === 0) ctx.fillRect(gx, gy, 10, 10);
-            }
-          }
-
-          ctx.fillStyle = "#3e6b48";
-          ctx.strokeStyle = "#4a3220";
-          ctx.lineWidth = 3;
-          for (const [tx, ty] of [
-            [28, 36],
-            [arena.width - 36, 48],
-            [40, arena.height - 50],
-            [arena.width - 42, arena.height - 40],
-          ] as const) {
-            ctx.beginPath();
-            ctx.moveTo(tx, ty + 28);
-            ctx.lineTo(tx - 16, ty + 28);
-            ctx.lineTo(tx, ty - 18);
-            ctx.lineTo(tx + 16, ty + 28);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-          }
-          ctx.strokeStyle = "#4a3220";
-          ctx.lineWidth = 4;
-          ctx.strokeRect(8, 8, arena.width - 16, arena.height - 16);
 
           ctx.fillStyle = "rgba(232, 135, 58, 0.16)";
           ctx.beginPath();
@@ -326,19 +473,17 @@ export function CombatScene({
           ctx.fill();
 
           for (const drop of arena.drops) {
-            ctx.fillStyle = drop.pickup.kind === "gold" ? "#e8c36a" : "#f6e8cf";
-            ctx.strokeStyle = "#4a3220";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(drop.x - 10, drop.y - 10, 20, 20, 4);
-            ctx.fill();
-            ctx.stroke();
+            drawGroundShadow(ctx, drop.x, drop.y + 14, 30);
+            drawDrop(ctx, drop.x, drop.y, drop.pickup.kind, now);
           }
           for (const shot of arena.shots) {
-            ctx.fillStyle = "#e8873a";
+            ctx.fillStyle = "#fff6e4";
+            ctx.strokeStyle = "#c0392b";
+            ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
           }
 
           for (const enemy of arena.enemies) {
@@ -352,9 +497,10 @@ export function CombatScene({
             hpRef.current[enemy.id] = enemy.hp;
             const boxW = enemy.boss ? 128 : 96;
             const boxH = enemy.boss ? 112 : 84;
+            drawGroundShadow(ctx, enemy.x, enemy.y + boxH * 0.38, boxW * 0.72);
             ctx.save();
             ctx.filter = enemy.flash > 0 ? "brightness(2)" : worldMobFilter(fight.worldId);
-            drawSpriteOrShape(
+            const drawn = drawSpriteOrShape(
               ctx,
               enemy.boss ? imagesRef.current.boss : imagesRef.current.mob,
               enemy.x,
@@ -365,11 +511,27 @@ export function CombatScene({
               enemy.flash > 0,
             );
             ctx.restore();
-            const barW = enemy.boss ? 64 : 44;
-            ctx.fillStyle = "#4a3220";
-            ctx.fillRect(enemy.x - barW / 2, enemy.y - boxH / 2 - 10, barW, 6);
-            ctx.fillStyle = enemy.boss ? "#e8873a" : "#c0392b";
-            ctx.fillRect(enemy.x - barW / 2, enemy.y - boxH / 2 - 10, barW * (enemy.hp / enemy.maxHp), 6);
+            // 血条紧贴精灵实际头顶：奶油底槽+深棕描边+红/橙填充
+            const barW = Math.max(48, Math.min(84, drawn.dw * 0.66));
+            const barH = enemy.boss ? 10 : 8;
+            const barX = enemy.x - barW / 2;
+            const barY = enemy.y - drawn.dh / 2 - barH - 4;
+            ctx.save();
+            ctx.fillStyle = "#fff6e4";
+            ctx.strokeStyle = "#4a3220";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(barX, barY, barW, barH, barH / 2);
+            ctx.fill();
+            ctx.stroke();
+            const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+            if (ratio > 0) {
+              ctx.fillStyle = enemy.boss ? "#e8873a" : "#c0392b";
+              ctx.beginPath();
+              ctx.roundRect(barX + 1.5, barY + 1.5, Math.max(4, (barW - 3) * ratio), barH - 3, (barH - 3) / 2);
+              ctx.fill();
+            }
+            ctx.restore();
           }
 
           if (arena.playerHp < playerHpRef.current) {
@@ -379,6 +541,7 @@ export function CombatScene({
           }
           playerHpRef.current = arena.playerHp;
 
+          drawGroundShadow(ctx, arena.playerX, arena.playerY + 50, 58);
           drawSpriteOrShape(
             ctx,
             imagesRef.current.hero,
@@ -392,8 +555,13 @@ export function CombatScene({
           const weaponArt = imagesRef.current.weapon;
           if (weaponArt && weaponArt.naturalWidth > 0) {
             ctx.save();
-            ctx.translate(arena.playerX + 28, arena.playerY + 8);
-            const scale = Math.min(52 / weaponArt.naturalWidth, 36 / weaponArt.naturalHeight);
+            // 武器缩小并贴到主角右手边，带纸投影
+            ctx.translate(arena.playerX + 20, arena.playerY + 16);
+            ctx.rotate(0.1);
+            ctx.shadowColor = "rgba(46, 32, 18, 0.45)";
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 3;
+            const scale = Math.min(42 / weaponArt.naturalWidth, 28 / weaponArt.naturalHeight);
             const dw = weaponArt.naturalWidth * scale;
             const dh = weaponArt.naturalHeight * scale;
             ctx.drawImage(weaponArt, 0, -dh / 2, dw, dh);
@@ -417,8 +585,10 @@ export function CombatScene({
             item.life -= dt;
             item.y -= 28 * dt;
             if (item.life <= 0) return false;
-            ctx.font = "800 18px 'Microsoft YaHei', sans-serif";
-            ctx.lineWidth = 4;
+            ctx.font = "900 20px 'Microsoft YaHei', sans-serif";
+            ctx.textAlign = "center";
+            ctx.lineJoin = "round";
+            ctx.lineWidth = 5;
             ctx.strokeStyle = "#4a3220";
             ctx.fillStyle = "#fff6e4";
             ctx.strokeText(item.text, item.x, item.y);

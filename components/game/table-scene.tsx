@@ -10,38 +10,38 @@ import type { WorldId } from "@/lib/game/types";
 
 const SEAT_LAYOUTS: Record<number, Array<{ left: string; top: string }>> = {
   4: [
-    { left: "15%", top: "23%" },
-    { left: "38%", top: "10%" },
-    { left: "62%", top: "10%" },
-    { left: "85%", top: "23%" },
+    { left: "15%", top: "27%" },
+    { left: "38%", top: "14%" },
+    { left: "62%", top: "14%" },
+    { left: "85%", top: "27%" },
   ],
   5: [
-    { left: "12%", top: "24%" },
-    { left: "31%", top: "12%" },
-    { left: "50%", top: "8%" },
-    { left: "69%", top: "12%" },
-    { left: "88%", top: "24%" },
+    { left: "16%", top: "28%" },
+    { left: "31%", top: "16%" },
+    { left: "50%", top: "12%" },
+    { left: "69%", top: "16%" },
+    { left: "88%", top: "28%" },
   ],
   6: [
-    { left: "11%", top: "23%" },
-    { left: "27%", top: "13%" },
-    { left: "42%", top: "8%" },
-    { left: "58%", top: "8%" },
-    { left: "73%", top: "13%" },
-    { left: "89%", top: "23%" },
+    { left: "11%", top: "27%" },
+    { left: "27%", top: "17%" },
+    { left: "42%", top: "12%" },
+    { left: "58%", top: "12%" },
+    { left: "73%", top: "17%" },
+    { left: "89%", top: "27%" },
   ],
 };
 
 function seatPlace(count: number, order: number): { left: string; top: string } {
   const preset = SEAT_LAYOUTS[count]?.[order];
   if (preset) return preset;
-  if (count <= 1) return { left: "50%", top: "6%" };
+  if (count <= 1) return { left: "50%", top: "10%" };
   const t = order / Math.max(1, count - 1);
   const start = Math.PI * 1.18;
   const end = Math.PI * 1.82;
   const ang = start + (end - start) * t;
   const left = 50 + Math.cos(ang) * 34;
-  const top = 18 + Math.sin(ang) * 14;
+  const top = 22 + Math.sin(ang) * 14;
   return { left: `${left}%`, top: `${top}%` };
 }
 

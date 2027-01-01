@@ -58,7 +58,8 @@ export function paperCastByOpponent(opponentId: OpponentId | null, order = 0): P
   return PAPER_CAST[OPPONENT_CAST_INDEX[opponentId]] ?? paperCastBySeat(order);
 }
 
-export const HERO_FULL = `${PAPER_ASSET_ROOT}/hero_full.webp`;
+// 仓库暂无独立 hero 素材：主角先用团团全身图，避免战斗里渲染成空白兜底形。
+export const HERO_FULL = `${PAPER_ASSET_ROOT}/cut/opp_tuantuan_full.webp`;
 export const MOB_VILLAGE_DOG = `${PAPER_ASSET_ROOT}/cut/mob_village_dog.webp`;
 export const MOB_VILLAGE_BOAR = `${PAPER_ASSET_ROOT}/cut/mob_village_boar.webp`;
 export const PAPER_GRAIN = `${PAPER_ASSET_ROOT}/paper-grain.png`;
