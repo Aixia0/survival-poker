@@ -48,14 +48,6 @@ import {
 import type { ArenaPickup, GameState, PlayerAction, WorldId } from "@/lib/game/types";
 import { pokerXp, worldById } from "@/lib/game/worlds";
 
-const STREET_LABEL: Record<PokerHand["street"], string> = {
-  preflop: "翻牌前",
-  flop: "翻牌",
-  turn: "转牌",
-  river: "河牌",
-  showdown: "摊牌",
-};
-
 function displaySeatName(seats: PokerHand["seats"], index: number): string {
   const seat = seats[index];
   if (!seat) return "对方";
@@ -424,29 +416,20 @@ function PokerScreen({
   const hint = player.folded ? null : playerDrawHint(player.hole, hand.board);
   const revealShowdown = hand.handOver && hand.board.length >= 5;
   const world = worldById(game.currentWorld);
+  const logs = [
+    dealing ? "正在发牌" : null,
+    waiting && !hand.handOver && !dealing ? `${displaySeatName(hand.seats, hand.toAct)}正在决定` : null,
+    hand.handOver ? "摊牌" : null,
+    lastAi && !lastAi.isPlayer && hand.lastActor != null ? `${displaySeatName(hand.seats, hand.lastActor)}刚动过` : null,
+    tellText(hand.lastThinkMs ?? undefined, false),
+  ].filter((line): line is string => Boolean(line));
 
   return (
     <section className="seatview-poker flex flex-1 flex-col" data-testid="poker-table" data-world={game.currentWorld}>
       <div className="seatview-hud">
-        <div>
-          <p className="text-sm font-bold tracking-[0.04em] whitespace-nowrap">
-            {game.currentWorld === "demon" ? "魔王城特殊牌 · " : `${world.name} · `}
-            {hand.seats.length} 人桌 · {STREET_LABEL[hand.street]}
-          </p>
-          <p className="text-sm">{tellText(hand.lastThinkMs ?? undefined, false)}</p>
-          {waiting && !hand.handOver ? (
-            <p className="text-sm">{dealing ? "正在发牌。" : `${displaySeatName(hand.seats, hand.toAct)}正在决定。`}</p>
-          ) : null}
-          {hand.handOver ? <p className="text-sm">摊牌。</p> : null}
-          {lastAi && !lastAi.isPlayer && hand.lastActor != null ? (
-            <p className="text-sm">{displaySeatName(hand.seats, hand.lastActor)}刚动过。</p>
-          ) : null}
-        </div>
-        <div className="paper-hud justify-end text-right">
-          <ResourcePill label="你余" value={player.stack} warn={false} />
-          <ResourcePill label="底池" value={hand.pot} warn={false} />
-          <ResourcePill label="身上" value={game.gold} warn={false} />
-        </div>
+        <span className="seatview-hud-world">{game.currentWorld === "demon" ? "魔王城特殊牌" : world.name}</span>
+        <span className="seatview-hud-pot">底池 {hand.pot}</span>
+        <span className="seatview-hud-stack">你 {player.stack}</span>
       </div>
 
       <TableScene
@@ -455,6 +438,7 @@ function PokerScreen({
         revealShowdown={revealShowdown}
         hint={hint}
         worldId={game.currentWorld}
+        logs={logs}
       />
 
       <div className="paper-raise-bar">
@@ -526,14 +510,6 @@ function PokerScreen({
         </Button>
       </div>
     </section>
-  );
-}
-
-function ResourcePill({ label, value, warn }: { label: string; value: number; warn: boolean }) {
-  return (
-    <div className={`paper-pill ${warn ? "is-warn" : ""}`}>
-      {label} {value}
-    </div>
   );
 }
 

@@ -31,7 +31,7 @@ export function PlayingCard({
         style={animateDeal ? { animationDelay: delay } : undefined}
         aria-hidden={!card}
       >
-        <span className="paper-card-back-mark">纸</span>
+        {tiny ? null : <span className="paper-card-back-mark">纸</span>}
       </div>
     );
   }

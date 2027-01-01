@@ -8,13 +8,15 @@ import type { PokerHand, Seat } from "@/lib/game/poker";
 import { playerHandLabel } from "@/lib/game/poker";
 import type { WorldId } from "@/lib/game/types";
 
-function seatPlace(count: number, order: number): { left: string; top: string } {
-  if (count <= 1) return { left: "50%", top: "10%" };
+function seatPlace(count: number, order: number): { left: string; top: string; cards: "left" | "right" } {
+  if (count <= 1) return { left: "50%", top: "6%", cards: "right" };
   const t = order / Math.max(1, count - 1);
-  const left = 12 + t * 76;
-  const arc = Math.sin(t * Math.PI);
-  const top = 8 + (1 - arc) * 16;
-  return { left: `${left}%`, top: `${top}%` };
+  const start = Math.PI * 1.12;
+  const end = Math.PI * 1.88;
+  const ang = start + (end - start) * t;
+  const left = 50 + Math.cos(ang) * 39;
+  const top = 44 + Math.sin(ang) * 22;
+  return { left: `${left}%`, top: `${top}%`, cards: left < 50 ? "left" : "right" };
 }
 
 export function TableScene({
@@ -23,12 +25,14 @@ export function TableScene({
   revealShowdown,
   hint,
   worldId = "village",
+  logs = [],
 }: {
   hand: PokerHand;
   dealing: boolean;
   revealShowdown: boolean;
   hint: DrawHint | null;
   worldId?: WorldId;
+  logs?: string[];
 }) {
   const playerIndex = hand.seats.findIndex((seat) => seat.isPlayer);
   const player = hand.seats[playerIndex];
@@ -39,47 +43,63 @@ export function TableScene({
 
   return (
     <div className="paper-table-stage" data-testid="table-scene" data-world={worldId}>
-      <div className="paper-table-cast" data-testid="table-characters">
-        {opponents.map(({ seat, index }, order) => (
-          <PaperOpponent
-            key={seat.id}
-            seat={seat}
-            order={order}
-            acting={hand.toAct === index && !hand.handOver}
-            winner={hand.handOver && hand.winners.includes(index)}
-            left={seatPlace(opponents.length, order).left}
-            top={seatPlace(opponents.length, order).top}
-            dealing={dealing}
-            revealShowdown={revealShowdown}
-          />
-        ))}
+      <div className="paper-table-oval" aria-hidden={false}>
+        <div className="paper-table-felt">
+          <div className="paper-table-board" data-testid="board-cards">
+            {Array.from({ length: 5 }).map((_, index) =>
+              hand.board[index] ? (
+                <PlayingCard
+                  key={`${hand.board[index].rank}${hand.board[index].suit}-${index}`}
+                  card={hand.board[index]}
+                  small
+                  animateDeal
+                  dealIndex={index}
+                />
+              ) : (
+                <div key={`slot-${index}`} className="paper-card-slot" />
+              ),
+            )}
+          </div>
+          <div className="paper-table-pot">
+            <span className="paper-chip-stack" aria-hidden>
+              <span className="paper-chip paper-chip-gold" />
+              <span className="paper-chip paper-chip-red" />
+              <span className="paper-chip paper-chip-gold" />
+            </span>
+            <p data-testid="table-pot">底池 {hand.pot}</p>
+          </div>
+        </div>
       </div>
 
-      <div className="paper-table-felt">
-        <div className="paper-table-board" data-testid="board-cards">
-          {Array.from({ length: 5 }).map((_, index) =>
-            hand.board[index] ? (
-              <PlayingCard
-                key={`${hand.board[index].rank}${hand.board[index].suit}-${index}`}
-                card={hand.board[index]}
-                small
-                animateDeal
-                dealIndex={index}
-              />
-            ) : (
-              <div key={`slot-${index}`} className="paper-card-slot" />
-            ),
-          )}
-        </div>
-        <div className="paper-table-pot">
-          <span className="paper-chip-stack" aria-hidden>
-            <span className="paper-chip paper-chip-gold" />
-            <span className="paper-chip paper-chip-red" />
-            <span className="paper-chip paper-chip-gold" />
-          </span>
-          <p data-testid="table-pot">底池 {hand.pot}</p>
-        </div>
+      <div className="paper-table-cast" data-testid="table-characters">
+        {opponents.map(({ seat, index }, order) => {
+          const place = seatPlace(opponents.length, order);
+          return (
+            <PaperOpponent
+              key={seat.id}
+              seat={seat}
+              order={order}
+              acting={hand.toAct === index && !hand.handOver}
+              winner={hand.handOver && hand.winners.includes(index)}
+              left={place.left}
+              top={place.top}
+              cardsSide={place.cards}
+              dealing={dealing}
+              revealShowdown={revealShowdown}
+            />
+          );
+        })}
       </div>
+
+      {logs.length > 0 ? (
+        <div className="paper-table-logs" aria-live="polite">
+          {logs.map((line) => (
+            <p key={line} className="paper-table-log">
+              {line}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
       <div className="paper-table-player" data-testid="player-hole">
         <div className="paper-table-hole">
@@ -114,6 +134,7 @@ function PaperOpponent({
   winner,
   left,
   top,
+  cardsSide,
   dealing,
   revealShowdown,
 }: {
@@ -123,6 +144,7 @@ function PaperOpponent({
   winner: boolean;
   left: string;
   top: string;
+  cardsSide: "left" | "right";
   dealing: boolean;
   revealShowdown: boolean;
 }) {
@@ -135,8 +157,28 @@ function PaperOpponent({
     >
       {acting ? <span className="paper-think-bubble">…</span> : null}
       {seat.bet > 0 ? <span className="paper-bet-bubble">{seat.bet}</span> : null}
-      <div className="paper-opp-bust paper-sway">
-        <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={70} height={96} />
+      <div className={`paper-opp-head cards-${cardsSide}`}>
+        <div className="paper-opp-bust paper-sway">
+          <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={52} height={72} />
+        </div>
+        <div className={`paper-opp-cards ${seat.folded ? "is-folded" : ""}`}>
+          <PlayingCard
+            card={seat.hole[0]}
+            hidden={!revealShowdown || seat.folded}
+            tiny
+            animateDeal={dealing}
+            dealIndex={order}
+            flipReveal={revealShowdown && !seat.folded}
+          />
+          <PlayingCard
+            card={seat.hole[1]}
+            hidden={!revealShowdown || seat.folded}
+            tiny
+            animateDeal={dealing}
+            dealIndex={order + 1}
+            flipReveal={revealShowdown && !seat.folded}
+          />
+        </div>
       </div>
       <span className="paper-nameplate">
         {cast.name}
@@ -146,24 +188,6 @@ function PaperOpponent({
         <span className="paper-chip paper-chip-gold" />
         {seat.stack}
       </span>
-      <div className={`paper-opp-cards ${seat.folded ? "is-folded" : ""}`}>
-        <PlayingCard
-          card={seat.hole[0]}
-          hidden={!revealShowdown || seat.folded}
-          tiny
-          animateDeal={dealing}
-          dealIndex={order}
-          flipReveal={revealShowdown && !seat.folded}
-        />
-        <PlayingCard
-          card={seat.hole[1]}
-          hidden={!revealShowdown || seat.folded}
-          tiny
-          animateDeal={dealing}
-          dealIndex={order + 1}
-          flipReveal={revealShowdown && !seat.folded}
-        />
-      </div>
     </div>
   );
 }
