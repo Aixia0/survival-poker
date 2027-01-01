@@ -711,9 +711,16 @@
 .combat-canvas {
   position: absolute;
   inset: 0;
+  z-index: 0;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.combat-upgrade,
+.combat-stick,
+.combat-hint {
+  z-index: 4;
 }
 
 .combat-hint {
@@ -861,7 +868,12 @@
 .title-hero img,
 .title-hero .paper-asset-fallback {
   width: 100%;
-  height: 180px;
+  height: 220px;
+}
+
+.title-hero img {
+  object-fit: cover;
+  object-position: center 72%;
 }
 
 .hub-shell {
@@ -911,6 +923,20 @@
   overflow: hidden;
 }
 
+.hub-stage::after,
+.paper-table-stage::after,
+.combat-arena::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: var(--paper-grain);
+  background-size: 256px 256px;
+  mix-blend-mode: multiply;
+  opacity: 0.28;
+}
+
 .hub-bg,
 .hub-bg img,
 .hub-bg .paper-asset-fallback {
@@ -921,6 +947,11 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+.hub-bg img {
+  object-fit: cover;
+  object-position: center 62%;
 }
 
 .hub-sky-block {
@@ -937,7 +968,11 @@
   pointer-events: none;
 }
 
-.hub-bg:not(:has(img[src])) .hub-sky-block,
+.hub-sky-block,
+.hub-ground-block {
+  z-index: 0;
+}
+
 .hub-stage:has(.hub-bg img) .hub-sky-block,
 .hub-stage:has(.hub-bg img) .hub-ground-block {
   opacity: 0;
@@ -1123,6 +1158,14 @@
   overflow: hidden;
   background:
     linear-gradient(var(--world-sky), color-mix(in srgb, var(--world-main) 40%, var(--world-sky)) 42%, var(--world-main));
+}
+
+.paper-table-cast,
+.paper-table-felt,
+.paper-table-player,
+.paper-confetti {
+  position: relative;
+  z-index: 2;
 }
 
 .paper-table-cast {
