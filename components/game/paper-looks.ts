@@ -34,12 +34,12 @@ export type PaperCast = {
 };
 
 export const PAPER_CAST: PaperCast[] = [
-  { key: "ali", name: "狡狐阿狸", title: "滑头牌手", emoji: "🦊", bust: `${PAPER_ASSET_ROOT}/opp_ali_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_ali_full.webp` },
-  { key: "laoxiao", name: "老枭", title: "紧凶观察", emoji: "🦉", bust: `${PAPER_ASSET_ROOT}/opp_laoxiao_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_laoxiao_full.webp` },
-  { key: "tuantuan", name: "团团", title: "装无辜", emoji: "🐰", bust: `${PAPER_ASSET_ROOT}/opp_tuantuan_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_tuantuan_full.webp` },
-  { key: "ahuan", name: "阿浣", title: "松浪跟注", emoji: "🦝", bust: `${PAPER_ASSET_ROOT}/opp_ahuan_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_ahuan_full.webp` },
-  { key: "guazai", name: "呱仔", title: "跟注站", emoji: "🐸", bust: `${PAPER_ASSET_ROOT}/opp_guazai_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_guazai_full.webp` },
-  { key: "yetong", name: "夜瞳", title: "神秘高手", emoji: "🐱", bust: `${PAPER_ASSET_ROOT}/opp_yetong_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_yetong_full.webp` },
+  { key: "ali", name: "狡狐阿狸", title: "滑头牌手", emoji: "🦊", bust: `${PAPER_ASSET_ROOT}/cut/opp_ali_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_ali_full.webp` },
+  { key: "laoxiao", name: "老枭", title: "紧凶观察", emoji: "🦉", bust: `${PAPER_ASSET_ROOT}/cut/opp_laoxiao_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_laoxiao_full.webp` },
+  { key: "tuantuan", name: "团团", title: "装无辜", emoji: "🐰", bust: `${PAPER_ASSET_ROOT}/cut/opp_tuantuan_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_tuantuan_full.webp` },
+  { key: "ahuan", name: "阿浣", title: "松浪跟注", emoji: "🦝", bust: `${PAPER_ASSET_ROOT}/cut/opp_ahuan_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_ahuan_full.webp` },
+  { key: "guazai", name: "呱仔", title: "跟注站", emoji: "🐸", bust: `${PAPER_ASSET_ROOT}/cut/opp_guazai_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_guazai_full.webp` },
+  { key: "yetong", name: "夜瞳", title: "神秘高手", emoji: "🐱", bust: `${PAPER_ASSET_ROOT}/cut/opp_yetong_bust.webp`, full: `${PAPER_ASSET_ROOT}/cut/opp_yetong_full.webp` },
 ];
 
 const OPPONENT_CAST_INDEX: Record<OpponentId, number> = {

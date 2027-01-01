@@ -1239,14 +1239,14 @@
 
 .paper-table-cast {
   position: relative;
-  height: 42%;
-  min-height: 210px;
+  height: 46%;
+  min-height: 236px;
 }
 
 .paper-opp {
   position: absolute;
   display: flex;
-  width: 78px;
+  width: 84px;
   transform: translateX(-50%);
   flex-direction: column;
   align-items: center;
@@ -1254,9 +1254,13 @@
 }
 
 .paper-opp-bust .paper-asset {
-  width: 64px !important;
-  height: 64px !important;
-  border-radius: 18px 18px 10px 10px;
+  width: 70px !important;
+  height: 96px !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .paper-opp.is-folded {

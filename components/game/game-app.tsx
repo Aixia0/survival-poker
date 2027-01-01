@@ -5,12 +5,12 @@ import { Button } from "@/components/ui/button";
 import { CombatScene } from "@/components/game/combat-scene";
 import { HubScene } from "@/components/game/hub-scene";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { WORLD_BG } from "@/components/game/paper-looks";
+import { paperCastBySeat, WORLD_BG } from "@/components/game/paper-looks";
 import { TableScene } from "@/components/game/table-scene";
 import { decideAiAction, recordAction, tellText, thinkTimeMs } from "@/lib/game/ai";
 import { finishCombat, startCombat, worldName } from "@/lib/game/combat";
 import { playerDrawHint } from "@/lib/game/draws";
-import { OPPONENTS, TABLE_CAST } from "@/lib/game/opponents";
+import { TABLE_CAST } from "@/lib/game/opponents";
 import {
   applyAction,
   legalActions,
@@ -56,13 +56,21 @@ const STREET_LABEL: Record<PokerHand["street"], string> = {
   showdown: "摊牌",
 };
 
+function displaySeatName(seats: PokerHand["seats"], index: number): string {
+  const seat = seats[index];
+  if (!seat) return "对方";
+  if (seat.isPlayer) return seat.name;
+  const order = seats.filter((row) => !row.isPlayer).findIndex((row) => row.id === seat.id);
+  return paperCastBySeat(Math.max(0, order)).name;
+}
+
 function settleFinishedHand(state: GameState, finished: PokerHand): GameState {
   const playerIndex = playerSeatIndex(finished);
   const remaining = finished.seats[playerIndex].stack;
   const delta = remaining - state.buyIn;
   const playerWon = finished.winners.includes(playerIndex);
   const split = playerWon && finished.winners.length > 1;
-  const winnerNames = finished.winners.map((index) => finished.seats[index].name);
+  const winnerNames = finished.winners.map((index) => displaySeatName(finished.seats, index));
   const levelBefore = state.level;
   const withOutcome = settlePokerOutcome(state, remaining, playerWon && !split, split);
   const stats = { ...withOutcome.stats };
@@ -88,8 +96,8 @@ function settleFinishedHand(state: GameState, finished: PokerHand): GameState {
           : finished.winners
               .map((index) =>
                 finished.board.length >= 5 || finished.street === "showdown"
-                  ? `${finished.seats[index].name} ${seatHandLabel(finished, index)}`
-                  : finished.seats[index].name,
+                  ? `${displaySeatName(finished.seats, index)} ${seatHandLabel(finished, index)}`
+                  : displaySeatName(finished.seats, index),
               )
               .join("、"),
       winnerNames,
@@ -413,7 +421,6 @@ function PokerScreen({
   const [raiseTo, setRaiseTo] = useState(minRaise);
   const waiting = dealing || (!hand.handOver && !hand.seats[hand.toAct]?.isPlayer);
   const lastAi = hand.lastActor != null ? hand.seats[hand.lastActor] : null;
-  const lastOpponent = lastAi && !lastAi.isPlayer && lastAi.opponentId ? OPPONENTS[lastAi.opponentId] : null;
   const hint = player.folded ? null : playerDrawHint(player.hole, hand.board);
   const revealShowdown = hand.handOver && hand.board.length >= 5;
   const world = worldById(game.currentWorld);
@@ -428,10 +435,12 @@ function PokerScreen({
           </p>
           <p className="text-sm">{tellText(hand.lastThinkMs ?? undefined, false)}</p>
           {waiting && !hand.handOver ? (
-            <p className="text-sm">{dealing ? "正在发牌。" : `${hand.seats[hand.toAct]?.name ?? "对方"}正在决定。`}</p>
+            <p className="text-sm">{dealing ? "正在发牌。" : `${displaySeatName(hand.seats, hand.toAct)}正在决定。`}</p>
           ) : null}
           {hand.handOver ? <p className="text-sm">摊牌。</p> : null}
-          {lastOpponent ? <p className="text-sm">{lastOpponent.name}刚动过。</p> : null}
+          {lastAi && !lastAi.isPlayer && hand.lastActor != null ? (
+            <p className="text-sm">{displaySeatName(hand.seats, hand.lastActor)}刚动过。</p>
+          ) : null}
         </div>
         <div className="paper-hud justify-end text-right">
           <ResourcePill label="你余" value={player.stack} warn={false} />

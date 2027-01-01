@@ -136,7 +136,7 @@ function PaperOpponent({
       {acting ? <span className="paper-think-bubble">…</span> : null}
       {seat.bet > 0 ? <span className="paper-bet-bubble">{seat.bet}</span> : null}
       <div className="paper-opp-bust paper-sway">
-        <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={72} height={72} />
+        <PaperAsset src={cast.bust} alt={cast.name} label={cast.name} emoji={cast.emoji} width={70} height={96} />
       </div>
       <span className="paper-nameplate">
         {cast.name}
