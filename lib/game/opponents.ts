@@ -11,37 +11,37 @@ export type Opponent = {
 export const OPPONENTS: Record<OpponentId, Opponent> = {
   akun: {
     id: "akun",
-    name: "瘦猴阿昆",
-    title: "惜水的人",
-    blurb: "惜水如命。好牌会盯着壶盖想很久，烂牌往往秒弃。",
+    name: "狡狐阿狸",
+    title: "滑头牌手",
+    blurb: "好牌会盯着牌背想很久，烂牌往往秒弃。",
     tellHint: "长考后加注，多半是真货。",
   },
   laojin: {
     id: "laojin",
-    name: "厨娘老金",
-    title: "灶台边的人",
-    blurb: "手快，爱抢底池。自己粮食见底时，下注会突然变大。",
-    tellHint: "她越饿，越爱把注码砸大。",
+    name: "阿浣",
+    title: "松浪跟注",
+    blurb: "什么牌都爱跟。筹码见底时，下注会突然变大。",
+    tellHint: "她越急，越爱把注码砸大。",
   },
   xiaoman: {
     id: "xiaoman",
-    name: "药贩小满",
-    title: "药箱边的人",
-    blurb: "说话轻，动作却反着来。想得越久，越可能在唬人。",
+    name: "团团",
+    title: "装无辜",
+    blurb: "笑得很甜，动作却反着来。想得越久，越可能在唬人。",
     tellHint: "长考不一定是强牌，先看她平时的节奏。",
   },
   chisha: {
     id: "chisha",
-    name: "赤砂",
-    title: "旱码头来的人",
+    name: "夜瞳",
+    title: "神秘高手",
     blurb: "前半段装老实，后半段忽然加压。假动作很多，要靠装备和记录拆穿。",
-    tellHint: "他会故意学别人的停顿，单靠感觉容易上当。",
+    tellHint: "她会故意学别人的停顿，单靠感觉容易上当。",
   },
 };
 
 export const TABLE_CAST: OpponentId[] = ["akun", "laojin", "xiaoman", "chisha", "akun", "laojin"];
 
-export const TABLE_NAMES = ["村口牌手", "旅店掌柜", "铁匠学徒", "路过牌客", "井边阿婆", "守夜人"];
+export const TABLE_NAMES = ["狡狐阿狸", "阿浣", "团团", "夜瞳", "老枭", "呱仔"];
 
 export function emptyStats(): Record<OpponentId, OpponentStats> {
   return {
