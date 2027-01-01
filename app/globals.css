@@ -911,9 +911,10 @@
 }
 
 .hub-hud-weapon .paper-asset {
-  width: 22px !important;
+  width: 34px !important;
   height: 22px !important;
   border-radius: 6px;
+  background: transparent;
 }
 
 .hub-stage {
@@ -980,10 +981,11 @@
 
 .hub-prop {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
   border: 0;
   background: transparent;
   color: var(--paper-ink);
@@ -1016,31 +1018,92 @@
   font-size: 32px;
 }
 
+.hub-cast {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.hub-cast-figure {
+  position: absolute;
+  display: block;
+}
+
+.hub-cast-figure .paper-asset {
+  width: 72px !important;
+  height: 96px !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.hub-cast-ali {
+  left: 2%;
+  bottom: 30%;
+}
+
+.hub-cast-laoxiao {
+  right: 6%;
+  top: 22%;
+}
+
+.hub-cast-tuantuan {
+  left: 36%;
+  top: 36%;
+}
+
 .hub-table {
   left: 50%;
-  top: 38%;
+  bottom: 11%;
+  width: 46%;
+  height: 18%;
   transform: translateX(-50%);
 }
 
 .hub-shop {
-  left: 8%;
-  top: 46%;
+  left: 6%;
+  top: 54%;
+  width: 28%;
+  height: 14%;
 }
 
 .hub-map {
-  right: 8%;
-  top: 28%;
+  right: 4%;
+  top: 52%;
+  width: 24%;
+  height: 16%;
 }
 
 .hub-path {
-  left: 12%;
-  bottom: 8%;
+  left: 28%;
+  bottom: 4%;
+  width: 28%;
+  height: 12%;
 }
 
 .hub-rack {
-  right: 10%;
-  bottom: 12%;
+  right: 6%;
+  bottom: 18%;
 }
+
+.hub-rack-icon,
+.hub-rack-icon img,
+.hub-rack-icon .paper-asset-fallback {
+  width: 64px !important;
+  height: 40px !important;
+  border-radius: 10px;
+  background: rgba(246, 232, 207, 0.82);
+}
+
+.hub-shell[data-world="elf"] .hub-bg img { filter: hue-rotate(28deg) saturate(1.08); }
+.hub-shell[data-world="dwarf"] .hub-bg img { filter: grayscale(0.35) sepia(0.28) saturate(0.9); }
+.hub-shell[data-world="treant"] .hub-bg img { filter: hue-rotate(42deg) saturate(0.92) brightness(0.92); }
+.hub-shell[data-world="orc"] .hub-bg img { filter: sepia(0.35) saturate(1.15) hue-rotate(-8deg); }
+.hub-shell[data-world="dragon"] .hub-bg img { filter: sepia(0.45) saturate(1.35) hue-rotate(-28deg) brightness(0.78); }
+.hub-shell[data-world="demon"] .hub-bg img { filter: hue-rotate(250deg) saturate(1.2) brightness(0.72); }
 
 .hub-note {
   margin: 0 10px 6px;
@@ -1147,6 +1210,12 @@
   width: 40px;
   height: 40px;
   place-items: center;
+}
+
+.hub-trade-card .paper-asset {
+  width: 56px !important;
+  height: 36px !important;
+  background: transparent;
 }
 
 .paper-table-stage {

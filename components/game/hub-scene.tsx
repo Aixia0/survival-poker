@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { WEAPON_ICON, WORLD_BG } from "@/components/game/paper-looks";
+import { PAPER_CAST, WEAPON_ICON, WORLD_BG } from "@/components/game/paper-looks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -125,21 +125,25 @@ export function HubScene({
         <div className="hub-sky-block" aria-hidden />
         <div className="hub-ground-block" aria-hidden />
 
+        <div className="hub-cast" aria-hidden>
+          {PAPER_CAST.slice(0, 3).map((cast, index) => (
+            <span key={cast.key} className={`hub-cast-figure hub-cast-${cast.key} paper-sway`} style={swayStyle(index + 5)}>
+              <PaperAsset src={cast.full} alt={cast.name} label={cast.name} emoji={cast.emoji} width={72} height={96} />
+            </span>
+          ))}
+        </div>
         <button type="button" className="hub-prop hub-table" onClick={onTable} data-testid="hub-table">
           <span className="paper-sway" style={swayStyle(0)}>
-            <span className="hub-prop-art">🃏</span>
             <span className="paper-nameplate">牌桌</span>
           </span>
         </button>
         <button type="button" className="hub-prop hub-shop" onClick={onShop} data-testid="shop-button">
           <span className="paper-sway" style={swayStyle(1)}>
-            <span className="hub-prop-art">🏪</span>
             <span className="paper-nameplate">商店摊</span>
           </span>
         </button>
         <button type="button" className="hub-prop hub-map" onClick={() => setMapOpen(true)} data-testid="hub-map">
           <span className="paper-sway" style={swayStyle(2)}>
-            <span className="hub-prop-art">🪧</span>
             <span className="paper-nameplate">告示牌</span>
           </span>
         </button>
@@ -151,13 +155,19 @@ export function HubScene({
           data-testid="hub-path"
         >
           <span className="paper-sway" style={swayStyle(3)}>
-            <span className="hub-prop-art">🛤️</span>
             <span className="paper-nameplate">村口小径</span>
           </span>
         </button>
         <div className="hub-prop hub-rack" data-testid="weapon-rack">
           <span className="paper-sway" style={swayStyle(4)}>
-            <span className="hub-prop-art">🗡️</span>
+            <PaperAsset
+              className="hub-rack-icon"
+              src={WEAPON_ICON[game.equippedWeapon]}
+              alt={weapon.name}
+              label={weapon.name}
+              width={64}
+              height={40}
+            />
             <span className="paper-nameplate">武器架</span>
           </span>
         </div>
