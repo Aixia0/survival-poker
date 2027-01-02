@@ -3,6 +3,8 @@ import { finishCombat, loseGoldAmount, startCombat } from "../lib/game/combat";
 import { playerDrawHint } from "../lib/game/draws";
 import { evaluateBest, evaluateFive } from "../lib/game/evaluate";
 import { applyAction, playerSeat, startHand, tableSizeFromRng } from "../lib/game/poker";
+import { createDuel, deserializeDuel, duelPlayerAction, duelRefundGold, playerLegalActions, serializeDuel, startDuelHand, visibleBoard } from "../lib/game/boss-duel";
+import { duelReward } from "../lib/game/economy";
 import {
   applyDailyGrant,
   buyBlueprint,
@@ -13,6 +15,7 @@ import {
   combatPower,
   craftWeapon,
   createNewGame,
+  normalizeGameState,
   DAILY_GRANT,
   settlePokerOutcome,
   simulateUnlockReady,
@@ -105,15 +108,15 @@ const grantedAgain = applyDailyGrant({ ...granted, gold: 0 }, "2026-12-29");
 assert(grantedAgain.gold === 0, "grant is once per day");
 
 const bought = buyWeapon({ ...fresh, gold: 500 }, "sand-nail");
-assert(bought.gold === 410 && bought.weapons.includes("sand-nail"), "shop sells a ready weapon");
+assert(bought.gold === 140 && bought.weapons.includes("sand-nail"), "shop sells a ready weapon at new price scale");
 assert(combatPower(bought) > combatPower(fresh), "better weapon raises power");
 const tooPoor = buyWeapon({ ...fresh, gold: 10 }, "sand-nail");
 assert(tooPoor.gold === 10 && !tooPoor.weapons.includes("sand-nail"), "broke player cannot buy weapons");
 const pricey = buyWeapon({ ...fresh, gold: 500 }, "drought-cannon");
 assert(pricey.gold === 500 && !pricey.weapons.includes("drought-cannon"), "legendary shop weapon stays expensive");
-assert(WEAPON_INFO["drought-cannon"].price === 2800, "high quality weapon price");
+assert(WEAPON_INFO["drought-cannon"].price === 12000, "high quality weapon price scaled");
 
-const withMats = buyMaterial(buyMaterial({ ...fresh, gold: 500 }, "scrap"), "powder");
+const withMats = buyMaterial(buyMaterial({ ...fresh, gold: 2000 }, "scrap"), "powder");
 const withPrint = buyBlueprint(withMats, "scatter-print");
 assert(withPrint.blueprints["scatter-print"], "shop sells blueprints");
 const crafted = craftWeapon(
@@ -258,5 +261,52 @@ const demonLocked = {
 };
 assert(!canFight(demonLocked), "demon fight stays locked until the special hand is won");
 assert(canFight({ ...demonLocked, demonPokerWon: true }), "demon fight opens after the special hand");
+
+// QA 回归：割草事件不重复消费
+{
+  let a = createArena(started.activeCombat!, 800, 450);
+  a = { ...a, status: "won", events: [{ type: "kill", x: 1, y: 1, boss: true, combo: 9 }] };
+  const once = stepArena(a, 0.016, { dx: 0, dy: 0 });
+  assert(once.events.length === 0, "finished arena clears events, no repeat particles/sfx");
+  const again = stepArena(once, 0.016, { dx: 0, dy: 0 });
+  assert(again.events.length === 0, "paused frames stay event-free");
+}
+// QA 回归：旧存档迁移
+{
+  const legacy = normalizeGameState({
+    ...fresh, gold: 592, reputation: undefined as never, worldWins: undefined as never,
+    economyVersion: undefined as never, unlockedWorlds: ["village", "elf"],
+    worldStreaks: { ...fresh.worldStreaks, village: 1 },
+  });
+  assert(legacy.gold === 2368, "legacy gold scaled x4");
+  assert(legacy.worldWins.village >= 2, "worldWins folded from unlocked progress");
+  assert(legacy.economyVersion === 2, "migration version stamped");
+  const again = normalizeGameState(legacy);
+  assert(again.gold === legacy.gold, "migration runs once only");
+  const brokeLegacy = normalizeGameState({ ...fresh, gold: 0, reputation: undefined as never, worldWins: undefined as never, economyVersion: undefined as never });
+  assert(brokeLegacy.gold === 0, "broke legacy stays on daily grant path");
+}
+// QA 回归：Boss 单挑存档/退款/沉默/夜瞳/衰减
+{
+  let duel = startDuelHand(createDuel("laoxiao", "village", 60), () => 0.42);
+  duel = { ...duel, handNo: 3, silenced: true, hand: duel.hand ? { ...duel.hand, street: "turn", toAct: 0 } : null };
+  assert(!playerLegalActions(duel).includes("raise"), "laoxiao silence removes raise");
+  const blocked = duelPlayerAction(duel, { type: "raise", to: 100 });
+  assert(blocked === duel, "silence blocks raise at logic layer");
+  const saved = serializeDuel(duel, 600);
+  const restored = deserializeDuel(JSON.parse(JSON.stringify(saved)));
+  assert(restored && restored.playerHpBb === duel.playerHpBb && restored.hand, "duel survives save round-trip");
+  assert(duelRefundGold({ ...duel, playerHpBb: 30, playerMaxHpBb: 60 }, 600) === 300, "refund by remaining hp ratio");
+  let yetong = startDuelHand(createDuel("yetong", "village", 60), () => 0.1);
+  yetong = { ...yetong, hiddenBoardIndex: 1, hand: yetong.hand ? { ...yetong.hand, board: ["As", "Kd", "Qc"].map(card) } : null };
+  assert(visibleBoard(yetong).length === 2, "yetong hidden card invisible to AI/intel");
+  assert(duelReward(0, false).reputation === 30 && duelReward(3, false).reputation === 15, "duel reputation decays daily");
+  assert(duelReward(0, true).reputation > duelReward(0, false).reputation, "elite duel pays more");
+  assert(!duelReward(5, false).countsWin, "world wins stop counting after daily cap");
+}
+
+assert(fresh.hubSceneMode === "baked", "baked hub is default");
+assert(normalizeGameState({ ...fresh, hubSceneMode: "paper", hubSceneChosen: true }).hubSceneMode === "paper", "chosen scene mode persists");
+assert(normalizeGameState({ ...fresh, hubSceneMode: "paper", hubSceneChosen: false }).hubSceneMode === "baked", "unchosen legacy defaults to baked");
 
 console.log("game tests passed");

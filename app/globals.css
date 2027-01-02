@@ -3217,3 +3217,21 @@
 .paper-scene g[role="button"]:focus-visible{outline:3px solid #e8873a;outline-offset:2px}
 .hub-scene-toggle{cursor:pointer;font:inherit}
 @media (prefers-reduced-motion:reduce){.paper-breathe{animation:none}}
+
+.duel-confirm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;background:#fdf3dc;border:3.5px solid #4a3220;border-radius:18px;padding:2cqh 2.4cqw;max-width:min(560px,86cqw);box-shadow:0 8px 0 rgba(74,50,32,.35);font-weight:800;color:#4a3220;text-align:center}
+.duel-shell{position:relative}
+.paper-scene{background:linear-gradient(180deg,#f7c873 0%,#e8873a 52%,#dcc493 100%)}
+
+/* 烘焙整图热区 */
+.hub-hotzone{position:absolute;z-index:3;background:transparent;border:0;cursor:pointer;padding:0;display:flex;align-items:flex-end;justify-content:center;transition:background .18s ease,box-shadow .18s ease;border-radius:18px}
+.hub-hotzone.is-shop{left:0;top:0;width:31%;height:100%;padding-bottom:4%}
+.hub-hotzone.is-table{left:35%;top:34%;width:31%;height:66%;align-items:flex-start;padding-top:2%}
+.hub-hotzone.is-map{left:69%;top:0;width:20%;height:68%;padding-bottom:3%}
+.hub-hotzone.is-path{left:74%;top:68%;width:26%;height:32%;flex-direction:column;align-items:center;justify-content:flex-end;gap:2%;padding-bottom:3%}
+.hub-hotzone:hover,.hub-hotzone:focus-visible{background:radial-gradient(ellipse at center,rgba(255,227,150,.34),rgba(255,227,150,0) 72%);box-shadow:inset 0 0 0 3px rgba(255,227,150,.75),inset 0 0 42px rgba(255,197,84,.45);outline:none}
+.hub-hotzone:hover .paper-nameplate,.hub-hotzone:focus-visible .paper-nameplate,.hub-hotzone:hover .hub-sit-sign{transform:scale(1.08)}
+.hub-hotzone:disabled{opacity:.6;cursor:default}
+.hub-hotzone .hub-battle-emblem{width:9cqh;height:9cqh;pointer-events:none}
+.hub-shop-tabs{display:flex;gap:.6cqw;margin:.6cqh 0}
+.hub-shop-tabs button{border:2.5px solid #4a3220;border-radius:999px;background:#fff6e4;padding:.35em 1.1em;font-weight:900;color:#4a3220;cursor:pointer}
+.hub-shop-tabs button.is-active{background:#e8873a;color:#fff6e4}

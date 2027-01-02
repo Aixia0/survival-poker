@@ -5,7 +5,7 @@ import { PlayingCard } from "@/components/game/playing-card";
 import { PAPER_CAST } from "@/components/game/paper-looks";
 import { PaperAsset } from "@/components/game/paper-asset";
 import {
-  BOSS_ANIMALS, blindLevel, createDuel, duelBossAction, duelPhase,
+  BOSS_ANIMALS, blindLevel, createDuel, duelBossAction, duelPhase, duelRefundGold,
   duelPlayerAction, playerLegalActions, spendFocus, startDuelHand,
   type BossAnimalId, type DuelState,
 } from "@/lib/game/boss-duel";
@@ -25,16 +25,23 @@ function HpBar({ label, hp, max, boss }: { label: string; hp: number; max: numbe
 }
 
 export function BossDuelScene({
-  animal, worldId, buyInBb, elite, onFinish, onLeave,
+  animal, worldId, buyInBb, elite, buyInGold, initialState, onFinish, onLeave, onStateChange,
 }: {
   animal: BossAnimalId;
   worldId: WorldId;
   buyInBb: number;
   elite: boolean;
+  buyInGold: number;
+  initialState?: DuelState | null;
   onFinish: (won: boolean, rewardMult: number) => void;
-  onLeave: () => void;
+  onLeave: (refundGold: number) => void;
+  onStateChange?: (state: DuelState) => void;
 }) {
-  const [duel, setDuel] = useState<DuelState>(() => startDuelHand(createDuel(animal, worldId, buyInBb, elite)));
+  const [duel, setDuel] = useState<DuelState>(() => initialState ?? startDuelHand(createDuel(animal, worldId, buyInBb, elite)));
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const onStateChangeRef = useRef(onStateChange);
+  useEffect(() => { onStateChangeRef.current = onStateChange; }, [onStateChange]);
+  useEffect(() => { onStateChangeRef.current?.(duel); }, [duel]);
   const [raiseTo, setRaiseTo] = useState(30);
   const finishedRef = useRef(false);
   const cast = PAPER_CAST.find((c) => c.key === animal) ?? PAPER_CAST[0];
@@ -68,7 +75,7 @@ export function BossDuelScene({
   return (
     <section className="duel-shell" data-testid="boss-duel">
       <div className="duel-hud">
-        <button type="button" className="paper-back-btn" onClick={onLeave} data-testid="duel-leave">← 认输回村</button>
+        <button type="button" className="paper-back-btn" onClick={() => setConfirmLeave(true)} data-testid="duel-leave">← 认输回村</button>
         <span className="paper-pill">⚔️ Boss 单挑 · 第 {duel.handNo} 手 · 盲注 Lv{blindLevel(duel.handNo)}</span>
         <span className="paper-pill">{elite ? "精英 " : ""}{BOSS_ANIMALS[animal].mechanic}</span>
       </div>
@@ -158,6 +165,15 @@ export function BossDuelScene({
           <button type="button" className="paper-btn-allin" disabled={!myTurn || !legal.includes("allin")} onClick={() => act({ type: "allin" })}>全下</button>
         </div>
       )}
+      {confirmLeave ? (
+        <div className="duel-confirm" data-testid="duel-leave-confirm" role="alertdialog" aria-label="确认认输">
+          <p>认输回村？按剩余生命池 {duel.playerHpBb}/{duel.playerMaxHpBb} BB 比例退还 {duelRefundGold(duel, buyInGold)} 金（买入 {buyInGold} 金），本场进度作废。</p>
+          <div className="paper-control-row">
+            <button type="button" className="paper-btn-check" onClick={() => setConfirmLeave(false)}>继续打</button>
+            <button type="button" className="paper-btn-fold" data-testid="duel-leave-yes" onClick={() => onLeave(duelRefundGold(duel, buyInGold))}>认输退 {duelRefundGold(duel, buyInGold)} 金</button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

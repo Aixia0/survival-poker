@@ -71,6 +71,11 @@ export function createNewGame(): GameState {
     reputation: 0,
     worldWins: emptyStreaks(),
     combatDay: null,
+    economyVersion: 2,
+    activeDuel: null,
+    duelDay: null,
+    hubSceneMode: "baked",
+    hubSceneChosen: false,
     demonPokerWon: false,
     finaleWon: false,
     specialHand: false,
@@ -433,6 +438,22 @@ export function normalizeGameState(raw: GameState): GameState {
         ? "village"
         : screen;
   const unlockedWorlds = normalizeWorldList(raw.unlockedWorlds);
+  // 旧存档迁移（key 不变）：pre-P0 存档无声望/胜场字段，金币是旧量级（买入40金）。
+  const legacyEconomy = raw.economyVersion == null && raw.reputation == null && raw.worldWins == null;
+  const rawGold = Math.max(0, Math.floor(Number(raw.gold) || 0));
+  // 旧金币×4 折算并补齐到至少起始金（有金币才补，0 金走保底委托），只折算一次靠 economyVersion 落盘。
+  const migratedGold = legacyEconomy && rawGold > 0 ? Math.max(rawGold * 4, ECONOMY.startGold) : rawGold;
+  // worldWins 折算：已解锁进度证明前置世界胜场达标；再与连胜取大，避免老玩家被胜场门槛卡回。
+  const foldedWins = normalizeStreaks(raw.worldWins);
+  const streaksForFold = normalizeStreaks(raw.worldStreaks);
+  WORLD_ORDER.forEach((id, index) => {
+    foldedWins[id] = Math.max(foldedWins[id] ?? 0, streaksForFold[id] ?? 0);
+    const nextId = WORLD_ORDER[index + 1];
+    if (nextId && unlockedWorlds.includes(nextId)) {
+      const need = UNLOCK_NEED[nextId as Exclude<WorldId, "village">];
+      if (need) foldedWins[id] = Math.max(foldedWins[id] ?? 0, need.wins);
+    }
+  });
   const currentWorld = unlockedWorlds.includes(normalizeWorldId(raw.currentWorld))
     ? normalizeWorldId(raw.currentWorld)
     : "village";
@@ -440,7 +461,7 @@ export function normalizeGameState(raw: GameState): GameState {
     ...createNewGame(),
     ...raw,
     screen: safeScreen === "title" ? "title" : safeScreen,
-    gold: Math.max(0, Math.floor(Number(raw.gold) || 0)),
+    gold: migratedGold,
     weapons,
     equippedWeapon,
     materials: normalizeMaterials(raw.materials),
@@ -461,11 +482,22 @@ export function normalizeGameState(raw: GameState): GameState {
         ? Math.max(0, (unlockedWorlds.length - 1)) * 80 + (Array.isArray(raw.bossesBeaten) ? raw.bossesBeaten.length : 0) * ECONOMY.reputation.bossFirstClear
         : 0,
     ),
-    worldWins: normalizeStreaks(raw.worldWins),
+    worldWins: foldedWins,
     combatDay:
       raw.combatDay && typeof raw.combatDay.day === "string"
         ? { day: raw.combatDay.day, count: Math.max(0, Math.floor(Number(raw.combatDay.count) || 0)) }
         : null,
+    economyVersion: 2,
+    activeDuel:
+      raw.activeDuel && typeof raw.activeDuel === "object" && raw.activeDuel.state
+        ? raw.activeDuel
+        : null,
+    duelDay:
+      raw.duelDay && typeof raw.duelDay.day === "string"
+        ? { day: raw.duelDay.day, wins: Math.max(0, Math.floor(Number(raw.duelDay.wins) || 0)) }
+        : null,
+    hubSceneMode: raw.hubSceneChosen && (raw.hubSceneMode === "paper" || raw.hubSceneMode === "image") ? raw.hubSceneMode : "baked",
+    hubSceneChosen: Boolean(raw.hubSceneChosen),
     demonPokerWon: Boolean(raw.demonPokerWon),
     finaleWon: Boolean(raw.finaleWon),
     specialHand: false,

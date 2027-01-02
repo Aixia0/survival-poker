@@ -21,6 +21,7 @@ export const HUB_OWL = `${PAPER_ASSET_ROOT}/hub_owl.webp`;
 export const HUB_RACCOON = `${PAPER_ASSET_ROOT}/hub_raccoon.webp`;
 export const HUB_FROG = `${PAPER_ASSET_ROOT}/hub_frog.webp`;
 export const HUB_CAT = `${PAPER_ASSET_ROOT}/hub_cat.webp`;
+export const HUB_BAKED = `${PAPER_ASSET_ROOT}/hub_baked.webp`;
 export const BATTLE_EMBLEM = `${PAPER_ASSET_ROOT}/battle_emblem.webp`;
 
 export const TAVERN_BG = `${PAPER_ASSET_ROOT}/tavern_table_bg.webp`;

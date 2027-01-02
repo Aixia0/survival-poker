@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
 import {
   BATTLE_EMBLEM,
+  HUB_BAKED,
   HUB_BUNNY,
   HUB_CAT,
   HUB_FOX,
@@ -73,6 +74,7 @@ export function HubScene({
   onSimUnlock,
   onSimGrant,
   onSimDemon,
+  onSceneMode,
 }: {
   game: GameState;
   panic: string[];
@@ -93,6 +95,7 @@ export function HubScene({
   onSimUnlock: () => void;
   onSimGrant: () => void;
   onSimDemon: () => void;
+  onSceneMode: (mode: "baked" | "paper" | "image") => void;
 }) {
   const world = worldById(game.currentWorld);
   const seated = canSit(game);
@@ -104,7 +107,8 @@ export function HubScene({
   const [pickedBuyIn, setPickedBuyIn] = useState<number | null>(null);
   const [duelAnimal, setDuelAnimal] = useState<BossAnimalId>("ali");
   const [duelElite, setDuelElite] = useState(false);
-  const [procedural, setProcedural] = useState(true);
+  const sceneMode = game.hubSceneMode ?? "baked";
+  const [shopTab, setShopTab] = useState<"weapons" | "items">("weapons");
   const selectedBuyIn = pickedBuyIn != null && buyIns.includes(pickedBuyIn) ? pickedBuyIn : defaultBuyIn(game.gold, game.currentWorld);
 
   return (
@@ -135,13 +139,30 @@ export function HubScene({
           经验 {game.xp}/{xpToNext(game.level)}
         </span>
         <button type="button" className="paper-pill hub-scene-toggle" data-testid="scene-toggle"
-          onClick={() => setProcedural((v) => !v)} title="切换程序化纸艺场景 / 旧背景图">
-          {procedural ? "🎨 纸艺" : "🖼 旧图"}
+          onClick={() => onSceneMode(sceneMode === "baked" ? "paper" : sceneMode === "paper" ? "image" : "baked")} title="切换主界面：烘焙整图 / 纸艺SVG / 旧背景图">
+          {sceneMode === "baked" ? "🖼 整图" : sceneMode === "paper" ? "🎨 纸艺" : "🏞 旧图"}
         </button>
       </header>
 
       <div className="hub-stage">
-        {procedural ? (
+        {sceneMode === "baked" ? (<>
+          <PaperAsset className="hub-bg" src={HUB_BAKED} alt={`${world.name}小镇整图`} label={world.name} emoji="🏞️" width={2048} height={1152} />
+          <button type="button" className="hub-hotzone is-shop" onClick={onShop} data-testid="shop-button" aria-label="杂货铺（商店与武器）">
+            <span className="paper-nameplate">杂货铺 · 武器</span>
+          </button>
+          <button type="button" className="hub-hotzone is-table" onClick={onTable} data-testid="hub-table" aria-label="牌桌入座">
+            <span className="hub-sit-sign" data-testid="sit-button">{seated ? `🪑 ${game.currentWorld === "demon" ? "特殊牌" : "入座"}` : `金币不足 ${world.minBuyIn}`}</span>
+          </button>
+          <button type="button" className="hub-hotzone is-map" onClick={() => setMapOpen(true)} data-testid="hub-map" aria-label="告示牌地图">
+            <span className="paper-nameplate">告示牌</span>
+          </button>
+          <button type="button" className="hub-hotzone is-path" onClick={onFight} disabled={!fightReady} data-testid="hub-path" aria-label="村口小径出村战斗">
+            <span className="hub-battle-emblem" aria-hidden>
+              <PaperAsset src={BATTLE_EMBLEM} alt="" label="出村" emoji="⚔️" width={1447} height={1461} />
+            </span>
+            <span className="hub-path-sign" data-testid="fight-button">{fightReady ? `出村 · ${world.enemyName}` : game.finaleWon ? "终局已完成" : "先赢特殊牌"}</span>
+          </button>
+        </>) : sceneMode === "paper" ? (
           <PaperScene
             seated={seated}
             fightReady={fightReady}
@@ -197,10 +218,6 @@ export function HubScene({
         </button>
         <button type="button" className="hub-entrance hub-entrance-map" onClick={() => setMapOpen(true)} data-testid="hub-map" aria-label="告示牌地图">
           <span className="paper-nameplate">告示牌</span>
-        </button>
-        <button type="button" className="hub-entrance hub-entrance-rack" onClick={onShop} data-testid="weapon-rack" aria-label="武器架">
-          <PaperAsset className="hub-rack-icon" src={WEAPON_ICON[game.equippedWeapon]} alt={weapon.name} label={weapon.name} width={64} height={40} />
-          <span className="paper-nameplate">武器架</span>
         </button>
         <span className="hub-path-owl paper-sway" style={swayStyle(2)} aria-hidden>
           <PaperAsset src={HUB_OWL} alt="" label="老枭" emoji="🦉" width={594} height={959} />
@@ -299,7 +316,12 @@ export function HubScene({
             <span className="paper-chip paper-chip-gold" aria-hidden />
             你有 {game.gold} 金
           </p>
+          <div className="hub-shop-tabs" role="tablist" aria-label="商店页签">
+            <button type="button" role="tab" aria-selected={shopTab === "weapons"} className={shopTab === "weapons" ? "is-active" : ""} onClick={() => setShopTab("weapons")} data-testid="shop-tab-weapons">🔫 武器</button>
+            <button type="button" role="tab" aria-selected={shopTab === "items"} className={shopTab === "items" ? "is-active" : ""} onClick={() => setShopTab("items")} data-testid="shop-tab-items">🧺 道具材料</button>
+          </div>
           <div className="hub-shop-grid">
+            {shopTab === "weapons" ? (<>
             <section>
               <h3 className="hub-shop-title"><span>武器</span></h3>
               {SHOP_WEAPON_IDS.map((id) => {
@@ -337,6 +359,31 @@ export function HubScene({
                 );
               })}
             </section>
+            <section>
+              <h3 className="hub-shop-title"><span>已有武器</span></h3>
+              {WEAPON_IDS.filter((id) => game.weapons.includes(id)).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`hub-trade-card is-owned ${game.equippedWeapon === id ? "is-equipped-card" : ""}`}
+                  disabled={game.equippedWeapon === id}
+                  onClick={() => onEquip(id)}
+                  data-testid={`equip-${id}`}
+                >
+                  <span className="hub-trade-icon">
+                    <PaperAsset src={WEAPON_ICON[id]} alt={WEAPON_INFO[id].name} label={WEAPON_INFO[id].name} width={64} height={44} />
+                  </span>
+                  <span className="hub-trade-main">
+                    <span className="hub-trade-name">{WEAPON_INFO[id].name}</span>
+                    <span className="hub-trade-detail">{WEAPON_INFO[id].detail}</span>
+                  </span>
+                  <span className={`hub-trade-badge ${game.equippedWeapon === id ? "is-equipped" : ""}`}>
+                    {game.equippedWeapon === id ? "已装备 · 手上" : "换上"}
+                  </span>
+                </button>
+              ))}
+            </section>
+            </>) : (<>
             <section>
               <h3 className="hub-shop-title"><span>材料</span></h3>
               {MATERIAL_IDS.map((id) => {
@@ -423,30 +470,7 @@ export function HubScene({
                 );
               })}
             </section>
-            <section>
-              <h3 className="hub-shop-title"><span>已有武器</span></h3>
-              {WEAPON_IDS.filter((id) => game.weapons.includes(id)).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`hub-trade-card is-owned ${game.equippedWeapon === id ? "is-equipped-card" : ""}`}
-                  disabled={game.equippedWeapon === id}
-                  onClick={() => onEquip(id)}
-                  data-testid={`equip-${id}`}
-                >
-                  <span className="hub-trade-icon">
-                    <PaperAsset src={WEAPON_ICON[id]} alt={WEAPON_INFO[id].name} label={WEAPON_INFO[id].name} width={64} height={44} />
-                  </span>
-                  <span className="hub-trade-main">
-                    <span className="hub-trade-name">{WEAPON_INFO[id].name}</span>
-                    <span className="hub-trade-detail">{WEAPON_INFO[id].detail}</span>
-                  </span>
-                  <span className={`hub-trade-badge ${game.equippedWeapon === id ? "is-equipped" : ""}`}>
-                    {game.equippedWeapon === id ? "已装备 · 手上" : "换上"}
-                  </span>
-                </button>
-              ))}
-            </section>
+            </>)}
           </div>
           <Button variant="ghost" onClick={onCloseOverlay} data-testid="shop-back">
             回村里

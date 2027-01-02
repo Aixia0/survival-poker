@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BossDuelScene } from "@/components/game/boss-duel-scene";
-import type { BossAnimalId } from "@/lib/game/boss-duel";
+import { deserializeDuel, serializeDuel, type BossAnimalId, type DuelState } from "@/lib/game/boss-duel";
+import { duelReward } from "@/lib/game/economy";
 import { CombatScene } from "@/components/game/combat-scene";
 import { HubScene } from "@/components/game/hub-scene";
 import { paperCastBySeat } from "@/components/game/paper-looks";
@@ -141,7 +142,7 @@ export function GameApp() {
   const [showHint, setShowHint] = useState(false);
   const [tableReady, setTableReady] = useState(true);
   const [debug, setDebug] = useState(false);
-  const [duel, setDuel] = useState<{ animal: BossAnimalId; buyInBb: number; elite: boolean; buyInGold: number } | null>(null);
+  const [duel, setDuel] = useState<{ animal: BossAnimalId; buyInBb: number; elite: boolean; buyInGold: number; initialState: DuelState | null } | null>(null);
   const settledHand = useRef<PokerHand | null>(null);
 
   useEffect(() => {
@@ -149,6 +150,14 @@ export function GameApp() {
       const saved = loadGame();
       if (saved) {
         setGame(applyDailyGrant({ ...saved, screen: "village" as const, activeCombat: null, specialHand: false }));
+        const restored = deserializeDuel(saved.activeDuel);
+        if (restored && saved.activeDuel) {
+          setDuel({
+            animal: restored.animal, buyInBb: saved.activeDuel.buyInBb,
+            elite: saved.activeDuel.elite, buyInGold: saved.activeDuel.buyInGold,
+            initialState: restored,
+          });
+        }
       } else {
         setGame((state) => applyDailyGrant(state));
         setShowHint(true);
@@ -241,28 +250,45 @@ export function GameApp() {
     const buyInGold = buyInBb * worldById(game.currentWorld).bigBlind;
     if (game.gold < buyInGold) return;
     setGame((state) => ({ ...state, gold: state.gold - buyInGold, screen: "village" as const }));
-    setDuel({ animal, buyInBb, elite, buyInGold });
+    setDuel({ animal, buyInBb, elite, buyInGold, initialState: null });
   }
 
   function finishDuel(won: boolean, rewardMult: number) {
     setDuel((current) => {
       if (current) {
-        const reward = won ? current.buyInGold + Math.round(30 * worldById(game.currentWorld).bigBlind * rewardMult) : 0;
         setGame((state) => {
+          const today = new Date().toISOString().slice(0, 10);
+          const winsToday = state.duelDay?.day === today ? state.duelDay.wins : 0;
+          const prize = duelReward(winsToday, current.elite);
+          const reward = won
+            ? current.buyInGold + Math.round(prize.goldBonusBb * worldById(state.currentWorld).bigBlind * rewardMult)
+            : 0;
           const worldWins = { ...state.worldWins };
-          if (won) worldWins[state.currentWorld] = (worldWins[state.currentWorld] ?? 0) + 1;
+          if (won && prize.countsWin) worldWins[state.currentWorld] = (worldWins[state.currentWorld] ?? 0) + 1;
           return {
             ...state,
             gold: state.gold + reward,
-            reputation: (state.reputation ?? 0) + (won ? 30 : 0),
+            reputation: (state.reputation ?? 0) + (won ? prize.reputation : 0),
             worldWins,
+            activeDuel: null,
+            duelDay: won ? { day: today, wins: winsToday + 1 } : state.duelDay,
             screen: "village" as const,
-            log: [won ? `Boss 单挑获胜，带回 ${reward} 金，声望 +30。` : "Boss 单挑落败，买入打光了。", ...state.log].slice(0, 12),
+            log: [won
+              ? `Boss 单挑${current.elite ? "精英" : ""}获胜，带回 ${reward} 金，声望 +${prize.reputation}${prize.rate < 1 ? "（今日衰减）" : ""}。`
+              : "Boss 单挑落败，买入打光了。", ...state.log].slice(0, 12),
           };
         });
       }
       return null;
     });
+  }
+
+  function leaveDuel(refundGold: number) {
+    setDuel(null);
+    setGame((state) => ({
+      ...state, gold: state.gold + refundGold, activeDuel: null, screen: "village" as const,
+      log: [`认输回村，按剩余生命池退还 ${refundGold} 金。`, ...state.log].slice(0, 12),
+    }));
   }
 
   function act(action: PlayerAction) {
@@ -332,6 +358,7 @@ export function GameApp() {
             onSimUnlock={() => setGame(simulateUnlockReady(game))}
             onSimGrant={() => setGame(simulateBrokeGrant(game))}
             onSimDemon={() => setGame(simulateDemonPoker(game))}
+            onSceneMode={(mode) => setGame((state) => ({ ...state, hubSceneMode: mode, hubSceneChosen: true }))}
           />
         ) : null}
         {duel ? (
@@ -340,8 +367,13 @@ export function GameApp() {
             worldId={game.currentWorld}
             buyInBb={duel.buyInBb}
             elite={duel.elite}
+            buyInGold={duel.buyInGold}
+            initialState={duel.initialState}
             onFinish={finishDuel}
-            onLeave={() => setDuel(null)}
+            onLeave={leaveDuel}
+            onStateChange={(state) =>
+              setGame((game) => ({ ...game, activeDuel: serializeDuel(state, duel.buyInGold) }))
+            }
           />
         ) : null}
         {!duel && game.screen === "poker" && hand ? (

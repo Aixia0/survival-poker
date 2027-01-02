@@ -143,6 +143,16 @@ export type GameState = {
   worldWins: Record<WorldId, number>;
   /** 当日战斗场次（金币衰减用）。 */
   combatDay: { day: string; count: number } | null;
+  /** 经济量级版本：2=40-100BB 量级；旧存档缺字段时做一次性折算。 */
+  economyVersion: number;
+  /** 进行中的 Boss 单挑（序列化 DuelState+买入），刷新可恢复，买入不蒸发。 */
+  activeDuel: DuelSave | null;
+  /** 当日单挑获胜场次（声望/胜场衰减防刷）。 */
+  duelDay: { day: string; wins: number } | null;
+  /** 主界面场景模式：程序化纸艺 / 旧背景图，持久化。 */
+  hubSceneMode: "baked" | "paper" | "image";
+  /** 用户是否手动选过场景模式（未选过默认烘焙图）。 */
+  hubSceneChosen: boolean;
   demonPokerWon: boolean;
   finaleWon: boolean;
   specialHand: boolean;
@@ -155,6 +165,16 @@ export type GameState = {
   activeCombat: CombatFight | null;
   grantNotice: string | null;
   storyStep: number;
+};
+
+/** Boss 单挑存档：state 为 boss-duel 的 DuelState（JSON 可序列化，含当前手牌）。 */
+export type DuelSave = {
+  animal: string;
+  worldId: WorldId;
+  buyInBb: number;
+  elite: boolean;
+  buyInGold: number;
+  state: Record<string, unknown>;
 };
 
 export type HandResult = {

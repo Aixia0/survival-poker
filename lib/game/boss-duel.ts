@@ -1,6 +1,6 @@
 import { evaluateBest, madeStrength } from "./evaluate";
 import { applyAction, legalActions, maxRaiseTo, minRaiseTo, startHand, toCall, type PokerHand } from "./poker";
-import type { PlayerAction, Street, WorldId } from "./types";
+import type { Card, PlayerAction, Street, WorldId } from "./types";
 import { worldIndex } from "./worlds";
 
 /** Boss 单挑原型：买入即生命池，净赢 BB 打血。筹码单位 = 0.1BB（盲注 5/10）。 */
@@ -169,6 +169,14 @@ export function spendFocus(state: DuelState): DuelState {
   };
 }
 
+/** 夜瞳隐藏牌对双方 AI/情报都不可见（抵消机制或摊牌后才可见）。 */
+export function visibleBoard(state: DuelState): Card[] {
+  const hand = state.hand;
+  if (!hand) return [];
+  if (state.hiddenBoardIndex == null || state.mechanicCancelled || hand.handOver) return hand.board;
+  return hand.board.filter((_, i) => i !== state.hiddenBoardIndex);
+}
+
 function applyPlayerSideEffects(state: DuelState, action: PlayerAction): DuelState {
   let next = state;
   if (action.type === "fold") {
@@ -179,7 +187,7 @@ function applyPlayerSideEffects(state: DuelState, action: PlayerAction): DuelSta
   }
   if (action.type === "check" && next.hand) {
     const boss = next.hand.seats[1];
-    const strength = madeStrength(boss.hole, next.hand.board);
+    const strength = madeStrength(boss.hole, visibleBoard(next));
     const tier = strength >= 0.7 ? "很强" : strength >= 0.5 ? "不弱" : strength >= 0.35 ? "一般" : "偏弱";
     next = { ...next, intel: `情报：${BOSS_ANIMALS[next.animal].name} 这手牌${tier}。` };
   }
@@ -188,7 +196,7 @@ function applyPlayerSideEffects(state: DuelState, action: PlayerAction): DuelSta
 
 export function duelPlayerAction(state: DuelState, action: PlayerAction): DuelState {
   if (!state.hand || state.hand.handOver || state.hand.toAct !== 0) return state;
-  if (!playerLegalActions(state).includes(action.type) && action.type !== "raise") return state;
+  if (!playerLegalActions(state).includes(action.type)) return state; // 老枭沉默在逻辑层拦截 raise
   const withEffects = applyPlayerSideEffects(state, action);
   const hand = applyAction(state.hand, 0, action);
   return afterAction({ ...withEffects, hand });
@@ -197,7 +205,7 @@ export function duelPlayerAction(state: DuelState, action: PlayerAction): DuelSt
 export function decideBossAction(state: DuelState, rng = Math.random): PlayerAction {
   const hand = state.hand!;
   const boss = hand.seats[1];
-  const strength = madeStrength(boss.hole, hand.board);
+  const strength = madeStrength(boss.hole, visibleBoard(state));
   const call = toCall(hand, 1);
   const potBb = hand.pot / 10;
   const phase = duelPhase(state);
@@ -267,7 +275,10 @@ export function settleDuelHand(state: DuelState): DuelState {
     label = showdown ? evaluateBest([...hand.seats[1].hole, ...hand.board]).label : "被偷鸡";
     if (state.animal === "ahuan" && !state.mechanicCancelled) {
       if (focus > 0) focus -= 1;
-      else toPlayer += 1;
+      else {
+        const cap = state.playerAllin ? DUEL.playerDamageCapBb : DUEL.bossDamageCapBb;
+        toPlayer = Math.min(cap, toPlayer + 1); // 偷的 1BB 计入封顶内
+      }
       label += " · 阿浣偷走1BB/专注";
     }
   }
@@ -286,4 +297,27 @@ export function settleDuelHand(state: DuelState): DuelState {
       ...state.log,
     ].slice(0, 8),
   };
+}
+
+/** 单挑状态进存档：DuelState 全字段 JSON 可序列化（含当前手牌），刷新可恢复。 */
+export function serializeDuel(state: DuelState, buyInGold: number): import("./types").DuelSave {
+  return {
+    animal: state.animal, worldId: state.worldId, buyInBb: state.buyInBb,
+    elite: state.elite, buyInGold,
+    state: JSON.parse(JSON.stringify(state)) as Record<string, unknown>,
+  };
+}
+
+export function deserializeDuel(save: import("./types").DuelSave | null | undefined): DuelState | null {
+  if (!save || !save.state || typeof save.state !== "object") return null;
+  const state = save.state as unknown as DuelState;
+  if (!state.animal || !(state.animal in BOSS_ANIMALS) || typeof state.playerHpBb !== "number") return null;
+  if (state.status !== "fighting") return null;
+  return state.hand ? state : startDuelHand(state);
+}
+
+/** 认输/离开退款：按剩余生命池比例退买入。 */
+export function duelRefundGold(state: DuelState, buyInGold: number): number {
+  const ratio = Math.max(0, Math.min(1, state.playerHpBb / Math.max(1, state.playerMaxHpBb)));
+  return Math.floor(buyInGold * ratio);
 }

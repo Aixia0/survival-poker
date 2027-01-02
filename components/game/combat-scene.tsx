@@ -193,7 +193,7 @@ function drawPaperHero(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
 
 function drawSpriteOrShape(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement | null,
+  image: HTMLImageElement | HTMLCanvasElement | null,
   x: number,
   y: number,
   w: number,
@@ -201,16 +201,17 @@ function drawSpriteOrShape(
   fill: string,
   flash: boolean,
 ): { dw: number; dh: number } {
-  if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
-    const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
-    const dw = image.naturalWidth * scale;
-    const dh = image.naturalHeight * scale;
+  const iw = image ? ("naturalWidth" in image ? image.naturalWidth : image.width) : 0;
+  const ih = image ? ("naturalHeight" in image ? image.naturalHeight : image.height) : 0;
+  if (image && iw > 0 && ih > 0) {
+    const scale = Math.min(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
     ctx.save();
     ctx.shadowColor = "rgba(46, 32, 18, 0.45)";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 2;
     ctx.shadowOffsetY = 3;
-    if (flash) ctx.filter = "brightness(2)";
     ctx.drawImage(image, x - dw / 2, y - dh / 2, dw, dh);
     ctx.restore();
     return { dw, dh };
@@ -399,6 +400,28 @@ function worldMobFilter(worldId: CombatFight["worldId"]): string {
   return "none";
 }
 
+/** 预渲染色调精灵缓存：同一图片+滤镜只算一次。 */
+function tintedSprite(
+  cache: Map<string, HTMLCanvasElement>,
+  image: HTMLImageElement | null,
+  filter: string,
+): HTMLImageElement | HTMLCanvasElement | null {
+  if (!image || filter === "none") return image;
+  const key = `${image.src}|${filter}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  if (!image.naturalWidth) return image;
+  const off = document.createElement("canvas");
+  off.width = image.naturalWidth;
+  off.height = image.naturalHeight;
+  const octx = off.getContext("2d");
+  if (!octx) return image;
+  octx.filter = filter;
+  octx.drawImage(image, 0, 0);
+  cache.set(key, off);
+  return off;
+}
+
 export function CombatScene({
   fight,
   onFinish,
@@ -430,6 +453,8 @@ export function CombatScene({
   const muzzleRef = useRef<{ x: number; y: number; angle: number; life: number } | null>(null);
   const bannerRef = useRef<{ text: string; sub: string; until: number; kind: string } | null>(null);
   const comboShownRef = useRef(0);
+  const groundCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
+  const tintCacheRef = useRef(new Map<string, HTMLCanvasElement>());
   const prevWavePauseRef = useRef(0);
   const imagesRef = useRef<{
     hero: HTMLImageElement | null;
@@ -611,11 +636,15 @@ export function CombatScene({
           choosingRef.current = true;
           setChoosing({ wave: before.wave, options: upgradesForWave(before.wave) });
         }
-        if (!choosingRef.current) {
+        const stepped = !choosingRef.current;
+        if (stepped) {
           arenaRef.current = stepArena(arenaRef.current, dt, { dx, dy });
         }
         const arena = arenaRef.current;
-        for (const ev of arena.events) {
+        // 事件只在 step 推进帧消费一次，消费后清空：三选一暂停/结算停留帧不再重复粒子音效。
+        const frameEvents = stepped ? arena.events : [];
+        if (stepped) arena.events = [];
+        for (const ev of frameEvents) {
           if (ev.type === "shoot") {
             muzzleRef.current = { x: ev.x + Math.cos(ev.angle) * 30, y: ev.y + Math.sin(ev.angle) * 30, angle: ev.angle, life: 0.06 };
             pushP({ x: ev.x + 14, y: ev.y + 8, vx: -Math.sin(ev.angle) * 40 + (Math.random() - 0.5) * 30, vy: -70 - Math.random() * 40, life: 0.5, maxLife: 0.5, color: "#e8c36a", size: 3.5, rot: 0, vr: 16, grav: 420, shape: "shell" });
@@ -678,19 +707,30 @@ export function CombatScene({
           ctx.setTransform(dpr, 0, 0, dpr, shakeX * dpr, shakeY * dpr);
           ctx.imageSmoothingEnabled = true;
 
-          drawGrassField(ctx, arena.width, arena.height, fight.worldId);
-          const grain = imagesRef.current.grain;
-          if (grain && grain.naturalWidth > 0) {
-            ctx.save();
-            ctx.globalAlpha = 0.08;
-            ctx.globalCompositeOperation = "multiply";
-            for (let gx = 0; gx < arena.width; gx += grain.naturalWidth) {
-              for (let gy = 0; gy < arena.height; gy += grain.naturalHeight) {
-                ctx.drawImage(grain, gx, gy);
+          // 草地+纸纹离屏缓存：尺寸/世界不变时每帧只贴一张图。
+          const cacheKey = `${Math.round(arena.width)}x${Math.round(arena.height)}:${fight.worldId}:${imagesRef.current.grain ? 1 : 0}`;
+          if (groundCacheRef.current?.key !== cacheKey) {
+            const off = document.createElement("canvas");
+            off.width = Math.max(2, Math.round(arena.width * dpr));
+            off.height = Math.max(2, Math.round(arena.height * dpr));
+            const octx = off.getContext("2d");
+            if (octx) {
+              octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              drawGrassField(octx, arena.width, arena.height, fight.worldId);
+              const grain = imagesRef.current.grain;
+              if (grain && grain.naturalWidth > 0) {
+                octx.save();
+                octx.globalAlpha = 0.08;
+                octx.globalCompositeOperation = "multiply";
+                for (let gx = 0; gx < arena.width; gx += grain.naturalWidth) {
+                  for (let gy = 0; gy < arena.height; gy += grain.naturalHeight) octx.drawImage(grain, gx, gy);
+                }
+                octx.restore();
               }
             }
-            ctx.restore();
+            groundCacheRef.current = { key: cacheKey, canvas: off };
           }
+          ctx.drawImage(groundCacheRef.current.canvas, 0, 0, arena.width, arena.height);
 
           ctx.fillStyle = "rgba(232, 135, 58, 0.16)";
           ctx.beginPath();
@@ -703,8 +743,9 @@ export function CombatScene({
           }
           for (const orb of arena.orbs) {
             ctx.save();
-            ctx.shadowColor = orb.kind === "gold" ? "#e8c36a" : "#2a7f8e";
-            ctx.shadowBlur = 8;
+            // 经验/金币球不用 shadowBlur（每球一次模糊很贵），用半透明光晕圆替代。
+            ctx.fillStyle = orb.kind === "gold" ? "rgba(232,195,106,0.35)" : "rgba(127,212,193,0.35)";
+            ctx.beginPath(); ctx.arc(orb.x, orb.y, 10, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = orb.kind === "gold" ? "#e8c36a" : "#7fd4c1";
             ctx.strokeStyle = "#4a3220";
             ctx.lineWidth = 1.5;
@@ -757,10 +798,12 @@ export function CombatScene({
             const drawY = enemy.y + bob;
             drawGroundShadow(ctx, enemy.x, enemy.y + boxH * 0.38, boxW * 0.72);
             ctx.save();
-            ctx.filter = enemy.flash > 0 ? "brightness(2)" : worldMobFilter(fight.worldId);
+            // 世界色调/受击闪白预渲染缓存，不再每怪每帧 ctx.filter。
+            const baseImg = enemy.boss ? imagesRef.current.boss : imagesRef.current.mob;
+            const tinted = tintedSprite(tintCacheRef.current, baseImg, enemy.flash > 0 ? "brightness(2)" : worldMobFilter(fight.worldId));
             const drawn = drawSpriteOrShape(
               ctx,
-              enemy.boss ? imagesRef.current.boss : imagesRef.current.mob,
+              tinted,
               enemy.x,
               drawY,
               boxW,

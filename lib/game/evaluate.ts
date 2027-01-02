@@ -144,7 +144,7 @@ export function preflopStrength(hole: Card[]): number {
 }
 
 export function madeStrength(hole: Card[], board: Card[]): number {
-  if (board.length === 0) return preflopStrength(hole);
+  if (board.length < 3 || hole.length + board.length < 5) return preflopStrength(hole);
   const value = evaluateBest([...hole, ...board]);
   const categoryScore: Record<HandCategory, number> = {
     high: 0.18,

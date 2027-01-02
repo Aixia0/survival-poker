@@ -77,3 +77,14 @@ export function combatWinGold(worldId: WorldId, firstClear: boolean, fightsToday
     : base;
   return Math.max(1, decayed);
 }
+
+/** Boss 单挑每日衰减：当日第 1-3 胜全额，4-6 胜半额，7+ 四分之一；精英奖励更高。 */
+export function duelReward(winsToday: number, elite: boolean): { reputation: number; goldBonusBb: number; countsWin: boolean; rate: number } {
+  const rate = winsToday < 3 ? 1 : winsToday < 6 ? 0.5 : 0.25;
+  return {
+    rate,
+    reputation: Math.round((elite ? 45 : 30) * rate),
+    goldBonusBb: Math.round((elite ? 48 : 30) * rate),
+    countsWin: winsToday < 5,
+  };
+}

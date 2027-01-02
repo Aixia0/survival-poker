@@ -378,7 +378,8 @@ function collectDrops(state: ArenaState) {
 }
 
 export function stepArena(state: ArenaState, dt: number, input: ArenaInput): ArenaState {
-  if (state.status !== "fighting") return state;
+  // 暂停/结束帧不产生新事件：清空避免消费方每帧重复粒子/音效。
+  if (state.status !== "fighting") return state.events.length ? { ...state, events: [] } : state;
   const next: ArenaState = {
     ...state,
     enemies: state.enemies.map((enemy) => ({ ...enemy })),
