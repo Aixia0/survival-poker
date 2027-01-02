@@ -254,7 +254,7 @@ export function PaperScene({
           <g transform="translate(255 430)"><rect x="-74" y="-24" width="148" height="44" rx="12" fill="#fdf3dc" stroke={OUTLINE} strokeWidth="4" />
             <text textAnchor="middle" dy="8" fontSize="27" fontWeight="900" fill={OUTLINE}>商店摊</text></g>
           <PaperAnimal c={byId("ali")} />
-          <rect x="66" y="372" width="388" height="386" fill="transparent" pointerEvents="all" data-testid="shop-hotzone" />
+          <rect x="66" y="372" width="350" height="386" fill="transparent" pointerEvents="all" data-testid="shop-hotzone" />
         </g>
 
         {/* 牌桌 */}
@@ -291,7 +291,7 @@ export function PaperScene({
               {seated ? `🪑 ${isDemon ? "特殊牌" : "入座"}` : `金币不足 ${minBuyIn}`}
             </text>
           </g>
-          <rect x="430" y="556" width="740" height="344" fill="transparent" pointerEvents="all" data-testid="table-hotzone" />
+          <rect x="440" y="556" width="720" height="344" fill="transparent" pointerEvents="all" data-testid="table-hotzone" />
         </g>
 
         {/* 告示牌 */}
@@ -305,7 +305,7 @@ export function PaperScene({
           <circle cx="1262" cy="548" r="8" fill="#2e7d5b" stroke={OUTLINE} strokeWidth="3" />
           <path d="M1396 486 L1418 508 M1418 486 L1396 508" stroke="#c0392b" strokeWidth="5" strokeLinecap="round" />
           <text x="1332" y="468" textAnchor="middle" fontSize="25" fontWeight="900" fill={OUTLINE}>告示牌</text>
-          <rect x="1190" y="390" width="290" height="308" fill="transparent" pointerEvents="all" data-testid="map-hotzone" />
+          <rect x="1190" y="386" width="290" height="204" fill="transparent" pointerEvents="all" data-testid="map-hotzone" />
         </g>
 
         {/* 武器架 */}
@@ -321,7 +321,7 @@ export function PaperScene({
           <GunSilhouette x={1452} y={806} scale={1.05} color="#c0392b" flip />
           <g transform="translate(1452 866)"><rect x="-62" y="-20" width="124" height="40" rx="11" fill="#fdf3dc" stroke={OUTLINE} strokeWidth="4" />
             <text textAnchor="middle" dy="8" fontSize="24" fontWeight="900" fill={OUTLINE}>武器架</text></g>
-          <rect x="1330" y="596" width="244" height="298" fill="transparent" pointerEvents="all" data-testid="rack-hotzone" />
+          <rect x="1330" y="600" width="244" height="294" fill="transparent" pointerEvents="all" data-testid="rack-hotzone" />
         </g>
 
         <g pointerEvents="none" aria-hidden><PaperAnimal c={byId("laoxiao")} /></g>

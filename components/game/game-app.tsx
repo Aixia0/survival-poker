@@ -135,6 +135,23 @@ function buildTable(buyIn: number, worldId: WorldId, special: boolean, rng = Mat
   return seats;
 }
 
+function settleDuelGame(state: GameState, won: boolean, rewardMult: number, buyInGold: number, elite: boolean): GameState {
+  const today = new Date().toISOString().slice(0, 10);
+  const winsToday = state.duelDay?.day === today ? state.duelDay.wins : 0;
+  const prize = duelReward(winsToday, elite);
+  const reward = won ? buyInGold + Math.round(prize.goldBonusBb * worldById(state.currentWorld).bigBlind * rewardMult) : 0;
+  const worldWins = { ...state.worldWins };
+  if (won && prize.countsWin) worldWins[state.currentWorld] = (worldWins[state.currentWorld] ?? 0) + 1;
+  return {
+    ...state, gold: state.gold + reward,
+    reputation: (state.reputation ?? 0) + (won ? prize.reputation : 0),
+    worldWins, activeDuel: null,
+    duelDay: won ? { day: today, wins: winsToday + 1 } : state.duelDay,
+    screen: "village" as const,
+    log: [won ? `Boss 单挑${elite ? "精英" : ""}获胜，带回 ${reward} 金，声望 +${prize.reputation}${prize.rate < 1 ? "（今日衰减）" : ""}。` : "Boss 单挑落败，买入打光了。", ...state.log].slice(0, 12),
+  };
+}
+
 export function GameApp() {
   const [game, setGame] = useState<GameState>(() => ({ ...createNewGame(), screen: "village" as const }));
   const [hand, setHand] = useState<PokerHand | null>(null);
@@ -142,7 +159,7 @@ export function GameApp() {
   const [showHint, setShowHint] = useState(false);
   const [tableReady, setTableReady] = useState(true);
   const [debug, setDebug] = useState(false);
-  const [duel, setDuel] = useState<{ animal: BossAnimalId; buyInBb: number; elite: boolean; buyInGold: number; initialState: DuelState | null } | null>(null);
+  const [duel, setDuel] = useState<{ animal: BossAnimalId; buyInBb: number; elite: boolean; buyInGold: number; initialState: DuelState | null; settled?: boolean } | null>(null);
   const settledHand = useRef<PokerHand | null>(null);
 
   useEffect(() => {
@@ -151,7 +168,10 @@ export function GameApp() {
       if (saved) {
         setGame(applyDailyGrant({ ...saved, screen: "village" as const, activeCombat: null, specialHand: false }));
         const restored = deserializeDuel(saved.activeDuel);
-        if (restored && saved.activeDuel) {
+        if (restored && saved.activeDuel && restored.status !== "fighting") {
+          // 旧存档停在已结束未结算：恢复时补结算，不丢买入奖励
+          setGame((state) => settleDuelGame(state, restored.status === "won", restored.rewardMult, saved.activeDuel!.buyInGold, saved.activeDuel!.elite));
+        } else if (restored && saved.activeDuel) {
           setDuel({
             animal: restored.animal, buyInBb: saved.activeDuel.buyInBb,
             elite: saved.activeDuel.elite, buyInGold: saved.activeDuel.buyInGold,
@@ -254,32 +274,11 @@ export function GameApp() {
   }
 
   function finishDuel(won: boolean, rewardMult: number) {
+    // 结算立即落盘（清 activeDuel+发奖），界面停留展示由场景延时关闭，刷新不丢奖励
     setDuel((current) => {
-      if (current) {
-        setGame((state) => {
-          const today = new Date().toISOString().slice(0, 10);
-          const winsToday = state.duelDay?.day === today ? state.duelDay.wins : 0;
-          const prize = duelReward(winsToday, current.elite);
-          const reward = won
-            ? current.buyInGold + Math.round(prize.goldBonusBb * worldById(state.currentWorld).bigBlind * rewardMult)
-            : 0;
-          const worldWins = { ...state.worldWins };
-          if (won && prize.countsWin) worldWins[state.currentWorld] = (worldWins[state.currentWorld] ?? 0) + 1;
-          return {
-            ...state,
-            gold: state.gold + reward,
-            reputation: (state.reputation ?? 0) + (won ? prize.reputation : 0),
-            worldWins,
-            activeDuel: null,
-            duelDay: won ? { day: today, wins: winsToday + 1 } : state.duelDay,
-            screen: "village" as const,
-            log: [won
-              ? `Boss 单挑${current.elite ? "精英" : ""}获胜，带回 ${reward} 金，声望 +${prize.reputation}${prize.rate < 1 ? "（今日衰减）" : ""}。`
-              : "Boss 单挑落败，买入打光了。", ...state.log].slice(0, 12),
-          };
-        });
-      }
-      return null;
+      if (!current || current.settled) return current;
+      setGame((state) => settleDuelGame(state, won, rewardMult, current.buyInGold, current.elite));
+      return { ...current, settled: true };
     });
   }
 
@@ -370,9 +369,10 @@ export function GameApp() {
             buyInGold={duel.buyInGold}
             initialState={duel.initialState}
             onFinish={finishDuel}
+            onClose={() => setDuel(null)}
             onLeave={leaveDuel}
             onStateChange={(state) =>
-              setGame((game) => ({ ...game, activeDuel: serializeDuel(state, duel.buyInGold) }))
+              state.status === "fighting" && !duel.settled ? setGame((game) => ({ ...game, activeDuel: serializeDuel(state, duel.buyInGold) })) : undefined
             }
           />
         ) : null}

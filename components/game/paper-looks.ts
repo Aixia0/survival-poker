@@ -23,6 +23,11 @@ export const HUB_FROG = `${PAPER_ASSET_ROOT}/hub_frog.webp`;
 export const HUB_CAT = `${PAPER_ASSET_ROOT}/hub_cat.webp`;
 export const HUB_BAKED = `${PAPER_ASSET_ROOT}/hub_baked.webp`;
 export const BATTLE_EMBLEM = `${PAPER_ASSET_ROOT}/battle_emblem.webp`;
+export const BOSS_ARENA = `${PAPER_ASSET_ROOT}/boss_arena.webp`;
+export const HUB_FULL_BY_KEY: Record<string, string> = {
+  ali: HUB_FOX, laoxiao: HUB_OWL, tuantuan: HUB_BUNNY,
+  ahuan: HUB_RACCOON, guazai: HUB_FROG, yetong: HUB_CAT,
+};
 
 export const TAVERN_BG = `${PAPER_ASSET_ROOT}/tavern_table_bg.webp`;
 export const VILLAGE_LANDSCAPE_BG = `${PAPER_ASSET_ROOT}/world_village_landscape_bg.webp`;

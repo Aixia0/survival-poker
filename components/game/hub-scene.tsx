@@ -145,7 +145,7 @@ export function HubScene({
       </header>
 
       <div className="hub-stage">
-        {sceneMode === "baked" ? (<>
+        {sceneMode === "baked" ? (<div className="hub-baked-frame">
           <PaperAsset className="hub-bg" src={HUB_BAKED} alt={`${world.name}小镇整图`} label={world.name} emoji="🏞️" width={2048} height={1152} />
           <button type="button" className="hub-hotzone is-shop" onClick={onShop} data-testid="shop-button" aria-label="杂货铺（商店与武器）">
             <span className="paper-nameplate">杂货铺 · 武器</span>
@@ -162,7 +162,7 @@ export function HubScene({
             </span>
             <span className="hub-path-sign" data-testid="fight-button">{fightReady ? `出村 · ${world.enemyName}` : game.finaleWon ? "终局已完成" : "先赢特殊牌"}</span>
           </button>
-        </>) : sceneMode === "paper" ? (
+        </div>) : sceneMode === "paper" ? (
           <PaperScene
             seated={seated}
             fightReady={fightReady}
