@@ -22,8 +22,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { worldName } from "@/lib/game/combat";
+import { BOSS_ANIMALS, type BossAnimalId } from "@/lib/game/boss-duel";
+import { PaperScene } from "@/components/game/paper-scene";
 import {
   buyInOptions,
+  defaultBuyIn,
   canFight,
   canSit,
   combatPower,
@@ -60,6 +63,7 @@ export function HubScene({
   onFight,
   onCloseOverlay,
   onSit,
+  onDuel,
   onEquip,
   onSelectWorld,
   onBuyWeapon,
@@ -79,6 +83,7 @@ export function HubScene({
   onFight: () => void;
   onCloseOverlay: () => void;
   onSit: (buyIn: number) => void;
+  onDuel: (animal: BossAnimalId, buyInBb: number, elite: boolean) => void;
   onEquip: (weapon: WeaponId) => void;
   onSelectWorld: (id: WorldId) => void;
   onBuyWeapon: (id: WeaponId) => void;
@@ -97,7 +102,10 @@ export function HubScene({
   const [mapOpen, setMapOpen] = useState(false);
   const buyIns = buyInOptions(game.gold, game.currentWorld);
   const [pickedBuyIn, setPickedBuyIn] = useState<number | null>(null);
-  const selectedBuyIn = pickedBuyIn != null && buyIns.includes(pickedBuyIn) ? pickedBuyIn : (buyIns[0] ?? null);
+  const [duelAnimal, setDuelAnimal] = useState<BossAnimalId>("ali");
+  const [duelElite, setDuelElite] = useState(false);
+  const [procedural, setProcedural] = useState(true);
+  const selectedBuyIn = pickedBuyIn != null && buyIns.includes(pickedBuyIn) ? pickedBuyIn : defaultBuyIn(game.gold, game.currentWorld);
 
   return (
     <div className="hub-shell" data-testid="village-screen" data-world={game.currentWorld}>
@@ -117,15 +125,35 @@ export function HubScene({
         <span className="sr-only" data-testid="level-stats">
           伤+{stats.damage} 弹+{stats.extraPellets}
         </span>
+        <span className="paper-pill" data-testid="reputation">
+          ⭐ 声望 {game.reputation ?? 0}
+        </span>
         <span className="sr-only" data-testid="win-streak">
-          连胜 {game.worldStreaks[game.currentWorld] ?? 0}
+          累计胜场 {game.worldWins?.[game.currentWorld] ?? 0}
         </span>
         <span className="sr-only">
           经验 {game.xp}/{xpToNext(game.level)}
         </span>
+        <button type="button" className="paper-pill hub-scene-toggle" data-testid="scene-toggle"
+          onClick={() => setProcedural((v) => !v)} title="切换程序化纸艺场景 / 旧背景图">
+          {procedural ? "🎨 纸艺" : "🖼 旧图"}
+        </button>
       </header>
 
       <div className="hub-stage">
+        {procedural ? (
+          <PaperScene
+            seated={seated}
+            fightReady={fightReady}
+            enemyName={world.enemyName}
+            minBuyIn={world.minBuyIn}
+            isDemon={game.currentWorld === "demon"}
+            onShop={onShop}
+            onTable={onTable}
+            onMap={() => setMapOpen(true)}
+            onFight={onFight}
+          />
+        ) : (<>
         <PaperAsset
           className="hub-bg"
           src={VILLAGE_LANDSCAPE_BG}
@@ -195,6 +223,7 @@ export function HubScene({
         <div className="sr-only" data-testid="village-shop">
           商店门口
         </div>
+        </>)}
         <div className="sr-only" data-testid="combat-panel">
           {world.name}割草
         </div>
@@ -230,7 +259,7 @@ export function HubScene({
         <DialogContent className="hub-dialog" data-testid="world-map">
           <DialogHeader>
             <DialogTitle>异界地图</DialogTitle>
-            <DialogDescription>开通下一处要连胜、等级，并打倒当前头目。</DialogDescription>
+            <DialogDescription>开通下一处要声望、累计胜场、等级，并打倒当前头目。</DialogDescription>
           </DialogHeader>
           <div className="hub-card-list">
             {WORLD_ORDER.map((id) => {
@@ -446,13 +475,13 @@ export function HubScene({
                     onClick={() => setPickedBuyIn(value)}
                     data-testid={`buyin-${value}`}
                   >
-                    <span className="hub-buyin-chip-value">{value === game.gold && index === buyIns.length - 1 ? "全部" : value}</span>
-                    <span className="hub-buyin-chip-unit">{value === game.gold && index === buyIns.length - 1 ? `${value} 金` : "金"}</span>
+                    <span className="hub-buyin-chip-value">{Math.round(value / world.bigBlind)}BB</span>
+                    <span className="hub-buyin-chip-unit">{value} 金</span>
                   </button>
                 ))}
               </div>
               <p className="hub-buyin-summary">
-                盲注 {world.smallBlind}/{world.bigBlind} · 带入 {selectedBuyIn} 金 · 带入后剩余 {game.gold - selectedBuyIn} 金
+                盲注 {world.smallBlind}/{world.bigBlind} · 带入 {Math.round(selectedBuyIn / world.bigBlind)}BB（{selectedBuyIn} 金）· 带入后剩余 {game.gold - selectedBuyIn} 金
               </p>
               <Button
                 className="paper-btn-raise hub-buyin-confirm"
@@ -461,6 +490,31 @@ export function HubScene({
               >
                 🪑 入座开局
               </Button>
+              <div className="hub-duel-box" data-testid="duel-box">
+                <p className="hub-duel-title">⚔️ 或选对手 Boss 单挑（买入即生命池，净赢BB打血）</p>
+                <div className="hub-duel-animals">
+                  {(Object.keys(BOSS_ANIMALS) as BossAnimalId[]).map((id) => (
+                    <button key={id} type="button"
+                      className={`hub-duel-animal ${duelAnimal === id ? "is-selected" : ""}`}
+                      onClick={() => setDuelAnimal(id)} data-testid={`duel-${id}`}
+                      title={BOSS_ANIMALS[id].mechanic}>
+                      {BOSS_ANIMALS[id].emoji} {BOSS_ANIMALS[id].name}
+                    </button>
+                  ))}
+                </div>
+                <p className="hub-buyin-summary">
+                  {BOSS_ANIMALS[duelAnimal].mechanic} · 带入 {Math.round(selectedBuyIn / world.bigBlind)}BB
+                  · 奖励倍率 ×{Math.min(1.5, 60 / Math.round(selectedBuyIn / world.bigBlind)).toFixed(2)}
+                  <label className="hub-duel-elite">
+                    <input type="checkbox" checked={duelElite} onChange={(e) => setDuelElite(e.target.checked)} /> 精英（血×1.3）
+                  </label>
+                </p>
+                <Button className="paper-btn-allin hub-buyin-confirm"
+                  onClick={() => onDuel(duelAnimal, Math.round(selectedBuyIn / world.bigBlind), duelElite)}
+                  data-testid="duel-confirm">
+                  ⚔️ 单挑 {BOSS_ANIMALS[duelAnimal].name}
+                </Button>
+              </div>
             </>
           ) : (
             <p className="hub-buyin-summary">金币不够带入，先去出村割草赚一点，或等今日补助。</p>

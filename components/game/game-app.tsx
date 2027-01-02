@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { BossDuelScene } from "@/components/game/boss-duel-scene";
+import type { BossAnimalId } from "@/lib/game/boss-duel";
 import { CombatScene } from "@/components/game/combat-scene";
 import { HubScene } from "@/components/game/hub-scene";
 import { paperCastBySeat } from "@/components/game/paper-looks";
@@ -61,7 +63,9 @@ function settleFinishedHand(state: GameState, finished: PokerHand): GameState {
   const split = playerWon && finished.winners.length > 1;
   const winnerNames = finished.winners.map((index) => displaySeatName(finished.seats, index));
   const levelBefore = state.level;
-  const withOutcome = settlePokerOutcome(state, remaining, playerWon && !split, split);
+  const potGold = finished.history.reduce((sum, row) => sum + (row.amount ?? 0), 0);
+  const showdown = finished.board.length >= 5 || finished.street === "showdown";
+  const withOutcome = settlePokerOutcome(state, remaining, playerWon && !split, split, potGold, showdown);
   const stats = { ...withOutcome.stats };
   for (const seat of finished.seats) {
     if (!seat.opponentId) continue;
@@ -137,6 +141,7 @@ export function GameApp() {
   const [showHint, setShowHint] = useState(false);
   const [tableReady, setTableReady] = useState(true);
   const [debug, setDebug] = useState(false);
+  const [duel, setDuel] = useState<{ animal: BossAnimalId; buyInBb: number; elite: boolean; buyInGold: number } | null>(null);
   const settledHand = useRef<PokerHand | null>(null);
 
   useEffect(() => {
@@ -232,6 +237,34 @@ export function GameApp() {
     window.setTimeout(() => setTableReady(true), 980);
   }
 
+  function startDuel(animal: BossAnimalId, buyInBb: number, elite: boolean) {
+    const buyInGold = buyInBb * worldById(game.currentWorld).bigBlind;
+    if (game.gold < buyInGold) return;
+    setGame((state) => ({ ...state, gold: state.gold - buyInGold, screen: "village" as const }));
+    setDuel({ animal, buyInBb, elite, buyInGold });
+  }
+
+  function finishDuel(won: boolean, rewardMult: number) {
+    setDuel((current) => {
+      if (current) {
+        const reward = won ? current.buyInGold + Math.round(30 * worldById(game.currentWorld).bigBlind * rewardMult) : 0;
+        setGame((state) => {
+          const worldWins = { ...state.worldWins };
+          if (won) worldWins[state.currentWorld] = (worldWins[state.currentWorld] ?? 0) + 1;
+          return {
+            ...state,
+            gold: state.gold + reward,
+            reputation: (state.reputation ?? 0) + (won ? 30 : 0),
+            worldWins,
+            screen: "village" as const,
+            log: [won ? `Boss 单挑获胜，带回 ${reward} 金，声望 +30。` : "Boss 单挑落败，买入打光了。", ...state.log].slice(0, 12),
+          };
+        });
+      }
+      return null;
+    });
+  }
+
   function act(action: PlayerAction) {
     if (!hand) return;
     const index = playerSeatIndex(hand);
@@ -278,7 +311,7 @@ export function GameApp() {
         {ready && showHint && hubVisible ? (
           <button type="button" onClick={() => setShowHint(false)} style={{position:"absolute",left:"50%",top:"12%",transform:"translateX(-50%)",zIndex:30,background:"#fdf3dc",border:"2px solid #4A3220",borderRadius:999,padding:"8px 16px",fontWeight:700,color:"#4A3220",boxShadow:"0 4px 0 rgba(74,50,32,.35)",cursor:"pointer"}}>👋 点牌桌入座打牌赚金，点村口小径出村割草（点我关闭）</button>
         ) : null}
-        {ready && hubVisible ? (
+        {ready && hubVisible && !duel ? (
           <HubScene
             game={game}
             panic={panic}
@@ -289,6 +322,7 @@ export function GameApp() {
             onFight={() => setGame(startCombat(game))}
             onCloseOverlay={() => setGame({ ...game, screen: "village", specialHand: false })}
             onSit={sitDown}
+            onDuel={startDuel}
             onEquip={(weapon) => setGame(equipWeapon(game, weapon))}
             onSelectWorld={(id) => setGame(selectWorld(game, id))}
             onBuyWeapon={(id) => setGame(buyWeapon(game, id))}
@@ -300,7 +334,17 @@ export function GameApp() {
             onSimDemon={() => setGame(simulateDemonPoker(game))}
           />
         ) : null}
-        {game.screen === "poker" && hand ? (
+        {duel ? (
+          <BossDuelScene
+            animal={duel.animal}
+            worldId={game.currentWorld}
+            buyInBb={duel.buyInBb}
+            elite={duel.elite}
+            onFinish={finishDuel}
+            onLeave={() => setDuel(null)}
+          />
+        ) : null}
+        {!duel && game.screen === "poker" && hand ? (
           <PokerScreen
             game={game}
             hand={hand}

@@ -14,10 +14,57 @@ import { worldName } from "@/lib/game/combat";
 import type { ArenaPickup, CombatFight } from "@/lib/game/types";
 import { WEAPON_INFO } from "@/lib/game/weapons";
 
-type Particle = { x: number; y: number; vx: number; vy: number; life: number; color: string };
-type FloatText = { x: number; y: number; text: string; life: number };
+type Particle = {
+  x: number; y: number; vx: number; vy: number; life: number; maxLife: number;
+  color: string; size: number; rot: number; vr: number; grav: number; shape: "shard" | "spark" | "shell" | "ring";
+};
+type FloatText = { x: number; y: number; text: string; life: number; crit: boolean; vx: number };
 
-const PARTICLE_CAP = 48;
+const PARTICLE_CAP = 260;
+const PAPER_COLORS = ["#f6e8cf", "#e8873a", "#2a7f8e", "#f4a7b9", "#e8c36a", "#8fb573"];
+
+/** WebAudio 合成短音：无外部文件，首次用户交互后初始化。 */
+let audioCtx: AudioContext | null = null;
+function ensureAudio() {
+  if (typeof window === "undefined") return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === "suspended") void audioCtx.resume();
+  return audioCtx;
+}
+let lastShotSfx = 0;
+function sfx(kind: "shoot" | "hit" | "kill" | "crit" | "hurt" | "pickup" | "boss" | "combo") {
+  const ctx = audioCtx;
+  if (!ctx || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  if (kind === "shoot") {
+    if (now - lastShotSfx < 0.07) return;
+    lastShotSfx = now;
+  }
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  const conf: Record<string, [number, number, number, OscillatorType, number]> = {
+    shoot: [620, 180, 0.06, "square", 0.05],
+    hit: [240, 120, 0.05, "triangle", 0.06],
+    kill: [520, 90, 0.14, "sawtooth", 0.09],
+    crit: [980, 240, 0.16, "square", 0.1],
+    hurt: [160, 70, 0.2, "sawtooth", 0.12],
+    pickup: [760, 1180, 0.12, "sine", 0.08],
+    boss: [98, 55, 0.7, "sawtooth", 0.16],
+    combo: [660, 1320, 0.18, "triangle", 0.1],
+  };
+  const [f0, f1, dur, type, vol] = conf[kind];
+  osc.type = type;
+  osc.frequency.setValueAtTime(f0, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), now + dur);
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.start(now); osc.stop(now + dur + 0.02);
+}
 
 type WaveUpgrade = {
   id: string;
@@ -376,7 +423,14 @@ export function CombatScene({
   const hpRef = useRef<Record<number, number>>({});
   const playerHpRef = useRef(fight.playerMaxHp);
   const shakeRef = useRef(0);
+  const shakeAmpRef = useRef(0);
   const tornRef = useRef(0);
+  const hitstopRef = useRef(0);
+  const slowmoRef = useRef(0);
+  const muzzleRef = useRef<{ x: number; y: number; angle: number; life: number } | null>(null);
+  const bannerRef = useRef<{ text: string; sub: string; until: number; kind: string } | null>(null);
+  const comboShownRef = useRef(0);
+  const prevWavePauseRef = useRef(0);
   const imagesRef = useRef<{
     hero: HTMLImageElement | null;
     mob: HTMLImageElement | null;
@@ -411,6 +465,10 @@ export function CombatScene({
     boss: false,
     wavePause: 0,
     torn: false,
+    combo: 0,
+    orbGold: 0,
+    orbXp: 0,
+    banner: null as null | { text: string; sub: string; kind: string },
   });
   const [stick, setStick] = useState({ active: false, x: 0, y: 0, dx: 0, dy: 0 });
   const [choosing, setChoosing] = useState<{ wave: number; options: WaveUpgrade[] } | null>(null);
@@ -484,24 +542,55 @@ export function CombatScene({
     let last = performance.now();
     let hudAt = 0;
 
-    const burst = (x: number, y: number, color: string) => {
-      for (let i = 0; i < 8; i += 1) {
-        if (particlesRef.current.length >= PARTICLE_CAP) particlesRef.current.shift();
-        const angle = (Math.PI * 2 * i) / 8;
-        particlesRef.current.push({
-          x,
-          y,
-          vx: Math.cos(angle) * (40 + i * 6),
-          vy: Math.sin(angle) * (40 + i * 6),
-          life: 0.45,
-          color,
+    const pushP = (particle: Particle) => {
+      if (particlesRef.current.length >= PARTICLE_CAP) particlesRef.current.shift();
+      particlesRef.current.push(particle);
+    };
+    const burst = (x: number, y: number, count: number, power: number, colors = PAPER_COLORS) => {
+      for (let i = 0; i < count; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const sp = power * (0.35 + Math.random() * 0.9);
+        pushP({
+          x, y,
+          vx: Math.cos(angle) * sp,
+          vy: Math.sin(angle) * sp - power * 0.35,
+          life: 0.5 + Math.random() * 0.45,
+          maxLife: 0.9,
+          color: colors[i % colors.length],
+          size: 4 + Math.random() * 7,
+          rot: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 14,
+          grav: 320,
+          shape: "shard",
+        });
+      }
+    };
+    const sparks = (x: number, y: number, count: number, color = "#ffe396") => {
+      for (let i = 0; i < count; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const sp = 90 + Math.random() * 160;
+        pushP({ x, y, vx: Math.cos(angle) * sp, vy: Math.sin(angle) * sp, life: 0.16 + Math.random() * 0.12, maxLife: 0.28, color, size: 2.5, rot: angle, vr: 0, grav: 0, shape: "spark" });
+      }
+    };
+    const confettiRain = (width: number) => {
+      for (let i = 0; i < 70; i += 1) {
+        pushP({
+          x: Math.random() * width, y: -12 - Math.random() * 60,
+          vx: (Math.random() - 0.5) * 60, vy: 90 + Math.random() * 130,
+          life: 1.4 + Math.random() * 0.8, maxLife: 2.2,
+          color: PAPER_COLORS[i % PAPER_COLORS.length],
+          size: 5 + Math.random() * 7, rot: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 12, grav: 60, shape: "shard",
         });
       }
     };
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const rawDt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      let dt = rawDt;
+      if (hitstopRef.current > 0) { hitstopRef.current -= rawDt; dt = rawDt * 0.08; }
+      else if (slowmoRef.current > 0) { slowmoRef.current -= rawDt; dt = rawDt * 0.3; }
       const keys = keysRef.current;
       let dx = inputRef.current.dx;
       let dy = inputRef.current.dy;
@@ -526,12 +615,63 @@ export function CombatScene({
           arenaRef.current = stepArena(arenaRef.current, dt, { dx, dy });
         }
         const arena = arenaRef.current;
+        for (const ev of arena.events) {
+          if (ev.type === "shoot") {
+            muzzleRef.current = { x: ev.x + Math.cos(ev.angle) * 30, y: ev.y + Math.sin(ev.angle) * 30, angle: ev.angle, life: 0.06 };
+            pushP({ x: ev.x + 14, y: ev.y + 8, vx: -Math.sin(ev.angle) * 40 + (Math.random() - 0.5) * 30, vy: -70 - Math.random() * 40, life: 0.5, maxLife: 0.5, color: "#e8c36a", size: 3.5, rot: 0, vr: 16, grav: 420, shape: "shell" });
+            sfx("shoot");
+          } else if (ev.type === "hit") {
+            floatsRef.current.push({ x: ev.x + (Math.random() - 0.5) * 16, y: ev.y - 30, text: ev.crit ? `${ev.damage}!` : `${ev.damage}`, life: ev.crit ? 0.85 : 0.55, crit: ev.crit, vx: (Math.random() - 0.5) * 30 });
+            if (floatsRef.current.length > 36) floatsRef.current.shift();
+            sparks(ev.x, ev.y, ev.crit ? 9 : 4, ev.crit ? "#ff9d5c" : "#ffe396");
+            if (ev.crit) { hitstopRef.current = Math.max(hitstopRef.current, 0.035); sfx("crit"); }
+            else sfx("hit");
+          } else if (ev.type === "kill") {
+            burst(ev.x, ev.y, ev.boss ? 90 : 16, ev.boss ? 340 : 210);
+            pushP({ x: ev.x, y: ev.y, vx: 0, vy: 0, life: 0.32, maxLife: 0.32, color: ev.boss ? "#e8873a" : "#fff6e4", size: ev.boss ? 90 : 34, rot: 0, vr: 0, grav: 0, shape: "ring" });
+            if (ev.boss) {
+              slowmoRef.current = 0.55;
+              shakeRef.current = 0.5; shakeAmpRef.current = 16;
+              bannerRef.current = { text: "🏆 头目倒下！", sub: `${fight.bossName} 被纸片淹没了`, until: now + 1800, kind: "boss" };
+            } else if ([10, 25, 50, 75, 100].includes(ev.combo) && comboShownRef.current !== ev.combo) {
+              comboShownRef.current = ev.combo;
+              bannerRef.current = { text: `🔥 ${ev.combo} 连杀！`, sub: ev.combo >= 50 ? "纸片风暴！" : "手感火热", until: now + 1300, kind: "combo" };
+              sfx("combo");
+              shakeRef.current = Math.max(shakeRef.current, 0.14); shakeAmpRef.current = Math.max(shakeAmpRef.current, 5);
+            }
+            hitstopRef.current = Math.max(hitstopRef.current, ev.boss ? 0.09 : 0.022);
+            sfx("kill");
+          } else if (ev.type === "playerHurt") {
+            tornRef.current = 0.4;
+            shakeRef.current = 0.28; shakeAmpRef.current = 11;
+            burst(ev.x, ev.y, 10, 170, ["#c0392b", "#f4a7b9", "#f6e8cf"]);
+            floatsRef.current.push({ x: ev.x, y: ev.y - 52, text: `-${ev.damage}`, life: 0.8, crit: true, vx: 0 });
+            sfx("hurt");
+          } else if (ev.type === "bossSpawn") {
+            bannerRef.current = { text: `⚠️ ${fight.bossName} 出场！`, sub: "守住小镇最后一波", until: now + 1900, kind: "boss" };
+            shakeRef.current = 0.45; shakeAmpRef.current = 13;
+            burst(ev.x, ev.y, 36, 260, ["#c0392b", "#e8873a", "#4a3220"]);
+            sfx("boss");
+          } else if (ev.type === "pickup") {
+            sparks(ev.x, ev.y - 20, 12, "#e8c36a");
+            sfx("pickup");
+          } else if (ev.type === "orb") {
+            sparks(ev.x, ev.y - 16, 2, ev.kind === "gold" ? "#e8c36a" : "#7fd4c1");
+          }
+        }
+        if (prevWavePauseRef.current <= 0 && arena.wavePause > 0 && arena.status === "fighting") {
+          confettiRain(arena.width);
+          bannerRef.current = { text: `🎴 第 ${arena.wave} 波守住了！`, sub: "选一张强化牌", until: now + 1400, kind: "wave" };
+        }
+        prevWavePauseRef.current = arena.wavePause;
         const ctx = canvas.getContext("2d");
         if (ctx) {
-          const shakeX = shakeRef.current > 0 ? (Math.random() - 0.5) * 8 : 0;
-          const shakeY = shakeRef.current > 0 ? (Math.random() - 0.5) * 8 : 0;
-          shakeRef.current = Math.max(0, shakeRef.current - dt);
-          tornRef.current = Math.max(0, tornRef.current - dt);
+          const amp = shakeRef.current > 0 ? shakeAmpRef.current : 0;
+          const shakeX = (Math.random() - 0.5) * amp;
+          const shakeY = (Math.random() - 0.5) * amp;
+          shakeRef.current = Math.max(0, shakeRef.current - rawDt);
+          if (shakeRef.current <= 0) shakeAmpRef.current = 0;
+          tornRef.current = Math.max(0, tornRef.current - rawDt);
 
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -561,27 +701,60 @@ export function CombatScene({
             drawGroundShadow(ctx, drop.x, drop.y + 14, 30);
             drawDrop(ctx, drop.x, drop.y, drop.pickup.kind, now);
           }
+          for (const orb of arena.orbs) {
+            ctx.save();
+            ctx.shadowColor = orb.kind === "gold" ? "#e8c36a" : "#2a7f8e";
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = orb.kind === "gold" ? "#e8c36a" : "#7fd4c1";
+            ctx.strokeStyle = "#4a3220";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(orb.x, orb.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
           for (const shot of arena.shots) {
+            const sp = Math.max(1, Math.hypot(shot.vx, shot.vy));
+            ctx.save();
+            ctx.strokeStyle = "rgba(255, 227, 150, 0.85)";
+            ctx.lineWidth = 4;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(shot.x - (shot.vx / sp) * 20, shot.y - (shot.vy / sp) * 20);
+            ctx.lineTo(shot.x, shot.y);
+            ctx.stroke();
             ctx.fillStyle = "#fff6e4";
             ctx.strokeStyle = "#c0392b";
             ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          if (muzzleRef.current && muzzleRef.current.life > 0) {
+            const m = muzzleRef.current;
+            m.life -= rawDt;
+            ctx.save();
+            ctx.translate(m.x, m.y);
+            ctx.rotate(m.angle);
+            ctx.fillStyle = "rgba(255, 197, 84, 0.95)";
+            ctx.strokeStyle = "#e8873a";
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            for (let i = 0; i < 8; i += 1) {
+              const a = (Math.PI * i) / 4;
+              const r = i % 2 === 0 ? 17 : 7;
+              const px = Math.cos(a) * r; const py = Math.sin(a) * r;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.restore();
           }
 
           for (const enemy of arena.enemies) {
-            const prev = hpRef.current[enemy.id] ?? enemy.hp;
-            if (enemy.hp < prev) {
-              const dmg = Math.round(prev - enemy.hp);
-              floatsRef.current.push({ x: enemy.x, y: enemy.y - 28, text: `-${dmg}`, life: 0.7 });
-              burst(enemy.x, enemy.y, "#f6e8cf");
-              shakeRef.current = 0.12;
-            }
             hpRef.current[enemy.id] = enemy.hp;
-            const boxW = enemy.boss ? 128 : 96;
-            const boxH = enemy.boss ? 112 : 84;
+            const squash = enemy.flash > 0 ? 1 + enemy.flash * 1.6 : 1;
+            const bob = Math.sin(now / 130 + enemy.id * 1.7) * 2.5;
+            const boxW = (enemy.boss ? 132 : 92) * squash;
+            const boxH = (enemy.boss ? 116 : 82) / Math.sqrt(squash);
+            enemy.y += 0; // bob applied at draw below via offset
+            const drawY = enemy.y + bob;
             drawGroundShadow(ctx, enemy.x, enemy.y + boxH * 0.38, boxW * 0.72);
             ctx.save();
             ctx.filter = enemy.flash > 0 ? "brightness(2)" : worldMobFilter(fight.worldId);
@@ -589,7 +762,7 @@ export function CombatScene({
               ctx,
               enemy.boss ? imagesRef.current.boss : imagesRef.current.mob,
               enemy.x,
-              enemy.y,
+              drawY,
               boxW,
               boxH,
               enemy.boss ? "#c0392b" : "#c4a15a",
@@ -600,7 +773,7 @@ export function CombatScene({
             const barW = Math.max(48, Math.min(84, drawn.dw * 0.66));
             const barH = enemy.boss ? 10 : 8;
             const barX = enemy.x - barW / 2;
-            const barY = enemy.y - drawn.dh / 2 - barH - 4;
+            const barY = drawY - drawn.dh / 2 - barH - 4;
             ctx.save();
             ctx.fillStyle = "#fff6e4";
             ctx.strokeStyle = "#4a3220";
@@ -619,11 +792,6 @@ export function CombatScene({
             ctx.restore();
           }
 
-          if (arena.playerHp < playerHpRef.current) {
-            tornRef.current = 0.35;
-            shakeRef.current = 0.18;
-            burst(arena.playerX, arena.playerY, "#c0392b");
-          }
           playerHpRef.current = arena.playerHp;
 
           drawGroundShadow(ctx, arena.playerX, arena.playerY + 50, 58);
@@ -654,30 +822,57 @@ export function CombatScene({
           }
 
           particlesRef.current = particlesRef.current.filter((particle) => {
-            particle.life -= dt;
-            particle.x += particle.vx * dt;
-            particle.y += particle.vy * dt;
-            particle.vy += 80 * dt;
+            particle.life -= rawDt;
+            particle.x += particle.vx * rawDt;
+            particle.y += particle.vy * rawDt;
+            particle.vy += particle.grav * rawDt;
+            particle.rot += particle.vr * rawDt;
             if (particle.life <= 0) return false;
-            ctx.globalAlpha = Math.max(0, particle.life * 2);
+            const alpha = Math.max(0, Math.min(1, particle.life / (particle.maxLife * 0.6)));
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(particle.x, particle.y);
+            ctx.rotate(particle.rot);
             ctx.fillStyle = particle.color;
-            ctx.fillRect(particle.x, particle.y, 7, 7);
-            ctx.globalAlpha = 1;
+            ctx.strokeStyle = particle.color;
+            if (particle.shape === "ring") {
+              const grow = 1 - particle.life / particle.maxLife;
+              ctx.lineWidth = 4 * (1 - grow) + 1;
+              ctx.beginPath(); ctx.arc(0, 0, particle.size * grow, 0, Math.PI * 2); ctx.stroke();
+            } else if (particle.shape === "spark") {
+              ctx.lineWidth = 2.5; ctx.lineCap = "round";
+              ctx.beginPath(); ctx.moveTo(-particle.size * 2.4, 0); ctx.lineTo(particle.size * 2.4, 0); ctx.stroke();
+            } else {
+              ctx.fillRect(-particle.size / 2, -particle.size / 3, particle.size, particle.size * 0.66);
+            }
+            ctx.restore();
             return true;
           });
+          if (tornRef.current > 0) {
+            const grad = ctx.createRadialGradient(arena.width / 2, arena.height / 2, Math.min(arena.width, arena.height) * 0.32, arena.width / 2, arena.height / 2, Math.max(arena.width, arena.height) * 0.72);
+            grad.addColorStop(0, "rgba(192,57,43,0)");
+            grad.addColorStop(1, `rgba(192,57,43,${0.5 * Math.min(1, tornRef.current / 0.4)})`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, arena.width, arena.height);
+          }
 
           floatsRef.current = floatsRef.current.filter((item) => {
-            item.life -= dt;
-            item.y -= 28 * dt;
+            item.life -= rawDt;
+            item.y -= (item.crit ? 52 : 38) * rawDt;
+            item.x += item.vx * rawDt;
             if (item.life <= 0) return false;
-            ctx.font = "900 20px 'Microsoft YaHei', sans-serif";
+            const pop = item.crit ? 1 + Math.max(0, item.life - 0.6) * 1.6 : 1;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, item.life * 2.4);
+            ctx.font = `900 ${Math.round((item.crit ? 30 : 19) * pop)}px 'Microsoft YaHei', sans-serif`;
             ctx.textAlign = "center";
             ctx.lineJoin = "round";
-            ctx.lineWidth = 5;
+            ctx.lineWidth = item.crit ? 7 : 5;
             ctx.strokeStyle = "#4a3220";
-            ctx.fillStyle = "#fff6e4";
+            ctx.fillStyle = item.crit ? "#ff5c39" : "#fff6e4";
             ctx.strokeText(item.text, item.x, item.y);
             ctx.fillText(item.text, item.x, item.y);
+            ctx.restore();
             return true;
           });
         }
@@ -700,14 +895,23 @@ export function CombatScene({
             boss: arena.wave >= arena.waveCount,
             wavePause: arena.wavePause,
             torn: tornRef.current > 0,
+            combo: arena.combo,
+            orbGold: arena.orbGold,
+            orbXp: arena.orbXp,
+            banner: bannerRef.current && bannerRef.current.until > now
+              ? { text: bannerRef.current.text, sub: bannerRef.current.sub, kind: bannerRef.current.kind }
+              : null,
           });
         }
 
         if (arena.status !== "fighting" && !finishedRef.current) {
           finishedRef.current = true;
+          const pickups = arena.orbGold > 0
+            ? [...arena.collected, { kind: "gold" as const, weaponId: null, gold: arena.orbGold, material: null, materialCount: 0 }]
+            : arena.collected;
           window.setTimeout(
-            () => onFinishRef.current(arena.status === "won", arena.collected),
-            420,
+            () => onFinishRef.current(arena.status === "won", pickups),
+            arena.status === "won" ? 1150 : 700,
           );
         }
       }
@@ -783,7 +987,7 @@ export function CombatScene({
             你 {hud.hp}/{hud.maxHp}
           </span>
           <span className="paper-pill" data-testid="combat-pickups">
-            地上 {hud.drops}
+            🪙 {hud.orbGold} · ✨ {hud.orbXp}
           </span>
         </div>
       </div>
@@ -799,6 +1003,7 @@ export function CombatScene({
         data-pickups={hud.pickups}
         data-drops={hud.drops}
         onPointerDown={(event) => {
+          ensureAudio();
           event.currentTarget.setPointerCapture(event.pointerId);
           const pos = pointerPos(event);
           stickRef.current = { id: event.pointerId, ox: pos.x, oy: pos.y };
@@ -823,6 +1028,17 @@ export function CombatScene({
         }}
       >
         <canvas ref={canvasRef} className="combat-canvas" data-testid="combat-canvas" />
+        {hud.combo >= 5 ? (
+          <div className="combat-combo" data-testid="combat-combo" key={hud.combo}>
+            🔥 {hud.combo} 连杀
+          </div>
+        ) : null}
+        {hud.banner ? (
+          <div className={`combat-banner is-${hud.banner.kind}`} data-testid="combat-banner">
+            <strong>{hud.banner.text}</strong>
+            <span>{hud.banner.sub}</span>
+          </div>
+        ) : null}
         {choosing ? (
           <div className="combat-upgrade" data-testid="wave-upgrade" onPointerDown={(e) => e.stopPropagation()}>
             <p className="combat-upgrade-title">🎴 第 {choosing.wave} 波守住了 · 选一张强化牌</p>

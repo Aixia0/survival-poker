@@ -1,5 +1,8 @@
 import { ARENA_WAVE_COUNT, playerMaxHpFromPower } from "./arena";
+import { ECONOMY, combatWinGold } from "./economy";
+import { MATERIAL_IDS } from "./weapons";
 import {
+  calendarDay,
   canFight,
   combatPower,
   grantXp,
@@ -71,17 +74,32 @@ export function finishCombat(
   if (!fight || state.screen !== "combat") return state;
 
   const world = worldById(fight.worldId);
-  const goldDelta = won ? world.winGold : -loseGoldAmount(state.gold);
+  const firstClear = won && !state.bossesBeaten.includes(world.id);
+  const today = calendarDay();
+  const fightsToday = state.combatDay?.day === today ? state.combatDay.count : 0;
+  const goldDelta = won
+    ? combatWinGold(world.id, firstClear, fightsToday)
+    : -loseGoldAmount(state.gold);
   const xpGain = combatXp(world.id, won);
   const bossesBeaten =
     won && !state.bossesBeaten.includes(world.id)
       ? [...state.bossesBeaten, world.id]
       : state.bossesBeaten;
 
+  const materials = { ...state.materials };
+  if (won) {
+    for (let i = 0; i < ECONOMY.combat.winMaterials; i += 1) {
+      const id = MATERIAL_IDS[(fightsToday + i) % MATERIAL_IDS.length] ?? "scrap";
+      materials[id] += 1;
+    }
+  }
   let next: GameState = {
     ...state,
     gold: Math.max(0, state.gold + goldDelta),
     bossesBeaten,
+    materials,
+    reputation: (state.reputation ?? 0) + (firstClear ? ECONOMY.reputation.bossFirstClear : 0),
+    combatDay: { day: today, count: fightsToday + 1 },
   };
   next = grantXp(next, xpGain);
   next = tryUnlockNext(next);

@@ -1,3 +1,4 @@
+import { ECONOMY, buyInGoldForBb, minBuyInGold, reputationForWin } from "./economy";
 import { emptyStats } from "./opponents";
 import type {
   BlueprintId,
@@ -37,8 +38,8 @@ import {
   xpToNext,
 } from "./worlds";
 
-export const START_GOLD = 500;
-export const DAILY_GRANT = 80;
+export const START_GOLD = ECONOMY.startGold;
+export const DAILY_GRANT = 400;
 export const SAVE_KEY = "yijie-paitu-save-v1";
 export const STORY_PAGES = [
   "你本是寻常牌桌上的过客。一夜雷雨，桌布卷起，你跌进一个把扑克当神谕的异世界。",
@@ -67,6 +68,9 @@ export function createNewGame(): GameState {
     unlockedWorlds: ["village"],
     bossesBeaten: [],
     worldStreaks: emptyStreaks(),
+    reputation: 0,
+    worldWins: emptyStreaks(),
+    combatDay: null,
     demonPokerWon: false,
     finaleWon: false,
     specialHand: false,
@@ -91,26 +95,29 @@ export function combatPower(state: GameState): number {
 }
 
 export function applyDailyGrant(state: GameState, today = calendarDay()): GameState {
-  if (state.gold > 0) return { ...state, grantNotice: null };
+  const floor = minBuyInGold(state.currentWorld);
+  if (state.gold >= floor) return { ...state, grantNotice: null };
   if (state.lastGrantDay === today) {
     return {
       ...state,
-      grantNotice: "今天的补助已经领过。金币仍是 0，可以去割草把金币打回来。",
+      grantNotice: "今天的保底委托已经领过。可以去割草赚材料和金币，或等明日委托。",
     };
   }
+  const grant = floor - state.gold;
   return pushLog(
     {
       ...state,
-      gold: DAILY_GRANT,
+      gold: floor,
       lastGrantDay: today,
-      grantNotice: `金币见底。今日登录补助发了 ${DAILY_GRANT} 金。`,
+      grantNotice: `金币不够带入。保底委托补了 ${grant} 金，凑齐最低带入 ${floor} 金。`,
     },
-    `金币见底，今日登录补助 ${DAILY_GRANT} 金。`,
+    `保底委托补了 ${grant} 金，凑齐最低带入。`,
   );
 }
 
 export function maybeGrantIfBroke(state: GameState, today = calendarDay()): GameState {
-  if (state.gold > 0) return state;
+  if (!ECONOMY.brokeLoanEnabled) return state;
+  if (state.gold >= minBuyInGold(state.currentWorld)) return state;
   return applyDailyGrant(state, today);
 }
 
@@ -119,10 +126,14 @@ export function worldBuyIn(worldId: WorldId): number {
 }
 
 export function buyInOptions(amount: number, worldId: WorldId): number[] {
-  const floor = worldBuyIn(worldId);
-  if (amount < floor) return [];
-  const options = [floor, floor * 2, floor * 3, amount];
-  return options.filter((value, index, list) => value <= amount && list.indexOf(value) === index);
+  const options = ECONOMY.buyInBbTiers.map((bb) => buyInGoldForBb(worldId, bb));
+  return options.filter((value) => value <= amount);
+}
+
+export function defaultBuyIn(amount: number, worldId: WorldId): number | null {
+  const options = buyInOptions(amount, worldId);
+  const preferred = buyInGoldForBb(worldId, ECONOMY.defaultBuyInBb);
+  return options.includes(preferred) ? preferred : (options[options.length - 1] ?? null);
 }
 
 export function isWorldUnlocked(state: GameState, worldId: WorldId): boolean {
@@ -151,10 +162,11 @@ export function unlockStatus(state: GameState, worldId: WorldId): {
   const need = UNLOCK_NEED[worldId as Exclude<WorldId, "village">];
   if (!need) return { unlocked: false, reason: "尚未开通" };
   const from = worldById(need.from);
-  const streak = state.worldStreaks[need.from] ?? 0;
+  const wins = state.worldWins?.[need.from] ?? 0;
   const boss = state.bossesBeaten.includes(need.from);
   const missing: string[] = [];
-  if (streak < need.streak) missing.push(`${from.name}连胜 ${streak}/${need.streak}`);
+  if ((state.reputation ?? 0) < need.reputation) missing.push(`声望 ${state.reputation ?? 0}/${need.reputation}`);
+  if (wins < need.wins) missing.push(`${from.name}累计胜场 ${wins}/${need.wins}`);
   if (state.level < need.level) missing.push(`等级 ${state.level}/${need.level}`);
   if (!boss) missing.push(`击败${from.bossName}`);
   return {
@@ -170,8 +182,8 @@ export function tryUnlockNext(state: GameState): GameState {
   if (!nextId) return state;
   const need = UNLOCK_NEED[nextId as Exclude<WorldId, "village">];
   if (!need) return state;
-  const streak = state.worldStreaks[need.from] ?? 0;
-  if (streak < need.streak) return state;
+  if ((state.reputation ?? 0) < need.reputation) return state;
+  if ((state.worldWins?.[need.from] ?? 0) < need.wins) return state;
   if (state.level < need.level) return state;
   if (!state.bossesBeaten.includes(need.from)) return state;
   if (state.unlockedWorlds.includes(nextId)) return state;
@@ -216,6 +228,8 @@ export function settlePokerOutcome(
   remaining: number,
   playerWon: boolean,
   split: boolean,
+  potGold = 0,
+  showdown = false,
 ): GameState {
   let next = applyHandResult(state, remaining, state.buyIn);
   const worldId = state.currentWorld;
@@ -229,7 +243,21 @@ export function settlePokerOutcome(
   } else {
     streaks[worldId] = 0;
   }
-  next = { ...next, worldStreaks: streaks, specialHand: false };
+  const worldWins = { ...emptyStreaks(), ...(next.worldWins ?? {}) };
+  let reputation = next.reputation ?? 0;
+  if (won) {
+    worldWins[worldId] = (worldWins[worldId] ?? 0) + 1;
+    const gained = reputationForWin(potGold, worldId, showdown);
+    reputation += gained;
+    const bounty = showdown
+      ? Math.round(ECONOMY.poker.showdownBountyBb * worldById(worldId).bigBlind)
+      : 0;
+    next = pushLog(
+      { ...next, gold: next.gold + bounty },
+      `声望 +${gained}${bounty > 0 ? `，摊牌赏金 +${bounty} 金` : ""}。`,
+    );
+  }
+  next = { ...next, worldStreaks: streaks, worldWins, reputation, specialHand: false };
 
   if (worldId === "demon" && won) {
     next = pushLog({ ...next, demonPokerWon: true }, "魔王城特殊牌赢了。可以去打魔王。");
@@ -328,13 +356,16 @@ export function simulateUnlockReady(state: GameState): GameState {
   const nextId = nextWorldId(current);
   if (!nextId) return state;
   const need = UNLOCK_NEED[nextId as Exclude<WorldId, "village">];
-  const streaks = { ...state.worldStreaks, [current]: Math.max(state.worldStreaks[current] ?? 0, need.streak) };
+  const streaks = { ...state.worldStreaks };
+  const worldWins = { ...emptyStreaks(), ...(state.worldWins ?? {}), [current]: Math.max(state.worldWins?.[current] ?? 0, need.wins) };
   const bosses = state.bossesBeaten.includes(current)
     ? state.bossesBeaten
     : [...state.bossesBeaten, current];
   let next: GameState = {
     ...state,
     worldStreaks: streaks,
+    worldWins,
+    reputation: Math.max(state.reputation ?? 0, need.reputation),
     bossesBeaten: bosses,
     screen: "village",
   };
@@ -422,6 +453,19 @@ export function normalizeGameState(raw: GameState): GameState {
       ? WORLD_ORDER.filter((id) => raw.bossesBeaten.includes(id))
       : [],
     worldStreaks: normalizeStreaks(raw.worldStreaks),
+    reputation: Math.max(
+      0,
+      Math.floor(Number(raw.reputation) || 0),
+      // 旧存档无声望字段：按已解锁世界折算，避免老玩家进度倒退。
+      raw.reputation == null
+        ? Math.max(0, (unlockedWorlds.length - 1)) * 80 + (Array.isArray(raw.bossesBeaten) ? raw.bossesBeaten.length : 0) * ECONOMY.reputation.bossFirstClear
+        : 0,
+    ),
+    worldWins: normalizeStreaks(raw.worldWins),
+    combatDay:
+      raw.combatDay && typeof raw.combatDay.day === "string"
+        ? { day: raw.combatDay.day, count: Math.max(0, Math.floor(Number(raw.combatDay.count) || 0)) }
+        : null,
     demonPokerWon: Boolean(raw.demonPokerWon),
     finaleWon: Boolean(raw.finaleWon),
     specialHand: false,

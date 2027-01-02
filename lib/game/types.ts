@@ -137,6 +137,12 @@ export type GameState = {
   unlockedWorlds: WorldId[];
   bossesBeaten: WorldId[];
   worldStreaks: Record<WorldId, number>;
+  /** 全局声望（只涨不跌），旧存档缺字段默认 0 并按已解锁世界折算。 */
+  reputation: number;
+  /** 各世界累计胜场（只涨不跌）。 */
+  worldWins: Record<WorldId, number>;
+  /** 当日战斗场次（金币衰减用）。 */
+  combatDay: { day: string; count: number } | null;
   demonPokerWon: boolean;
   finaleWon: boolean;
   specialHand: boolean;

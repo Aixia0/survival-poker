@@ -81,12 +81,12 @@ const elfDeal = startHand({
   smallBlind: worldById("elf").smallBlind,
   bigBlind: worldById("elf").bigBlind,
 });
-assert(elfDeal.pot === 24, "elf blinds posted");
-assert(worldById("village").minBuyIn === 40, "village buy-in");
-assert(worldById("elf").minBuyIn === 60, "elf buy-in rises");
-assert(worldById("demon").minBuyIn === 320, "demon buy-in is highest");
-assert(UNLOCK_NEED.elf.streak === 2 && UNLOCK_NEED.elf.level === 2, "elf unlock numbers");
-assert(UNLOCK_NEED.demon.streak === 5 && UNLOCK_NEED.demon.level === 12, "demon unlock numbers");
+assert(elfDeal.pot === 30, "elf blinds posted");
+assert(worldById("village").minBuyIn === 400, "village buy-in 40BB");
+assert(worldById("elf").minBuyIn === 800, "elf buy-in rises");
+assert(worldById("demon").minBuyIn === 25600, "demon buy-in is highest");
+assert(UNLOCK_NEED.elf.reputation === 80 && UNLOCK_NEED.elf.wins === 2 && UNLOCK_NEED.elf.level === 2, "elf unlock numbers");
+assert(UNLOCK_NEED.demon.reputation === 290 && UNLOCK_NEED.demon.wins === 5 && UNLOCK_NEED.demon.level === 12, "demon unlock numbers");
 
 const fresh = createNewGame();
 assert(fresh.gold === START_GOLD, "starting gold");
@@ -94,9 +94,10 @@ assert(fresh.weapons.includes(STARTER_WEAPON), "starts with a ready pistol");
 assert(fresh.currentWorld === "village", "starts in the starter village");
 assert(fresh.level === 1, "starts at level 1");
 assert(!canSit({ ...fresh, gold: 0 }), "broke player cannot sit");
-assert(canSit({ ...fresh, gold: 40 }), "village min buy-in can sit");
+assert(canSit({ ...fresh, gold: 400 }), "village min buy-in can sit");
+assert(fresh.gold === 2000, "start gold 2000");
 assert(!unlockStatus(fresh, "elf").unlocked, "elf forest stays locked at the start");
-assert(unlockStatus(fresh, "elf").reason.includes("连胜"), "locked world explains the streak need");
+assert(unlockStatus(fresh, "elf").reason.includes("声望"), "locked world explains the reputation need");
 
 const granted = applyDailyGrant({ ...fresh, gold: 0 }, "2026-12-29");
 assert(granted.gold === DAILY_GRANT, "daily grant restores gold");
@@ -124,16 +125,17 @@ const crafted = craftWeapon(
 );
 assert(crafted.weapons.includes("well-scatter"), "blueprint crafts a weapon");
 
-let streak = settlePokerOutcome({ ...fresh, buyIn: 40, gold: 460 }, 70, true, false);
+let streak = settlePokerOutcome({ ...fresh, buyIn: 600, gold: 1400 }, 900, true, false, 600, true);
 assert(streak.worldStreaks.village === 1, "one win is not enough");
 assert(streak.xp > 0 || streak.level > 1, "poker win grants xp");
 assert(!streak.unlockedWorlds.includes("elf"), "one win does not unlock the elf forest");
-streak = settlePokerOutcome({ ...streak, buyIn: 40, gold: streak.gold - 40 }, 80, true, false);
+streak = settlePokerOutcome({ ...streak, buyIn: 600, gold: streak.gold - 600 }, 1000, true, false, 600, true);
+assert(streak.worldWins.village === 2 && streak.reputation === 48, "wins and reputation only rise");
 assert(streak.worldStreaks.village === 2, "village streak reaches 2");
 assert(!streak.unlockedWorlds.includes("elf"), "streak alone does not unlock the next world");
 
 const afterBoss = finishCombat(
-  startCombat({ ...streak, gold: 80 }, () => 0.2),
+  startCombat({ ...streak, gold: 800 }, () => 0.2),
   true,
   [],
 );
@@ -150,7 +152,7 @@ const elfFight = startCombat({ ...simulated, currentWorld: "elf" }, () => 0.2);
 assert(elfFight.activeCombat?.monsterKind === "sprite", "elf fight uses forest sprites");
 assert(elfFight.activeCombat?.bossName === "精灵射手长", "elf fight ends with the archer captain");
 assert(elfFight.activeCombat?.enemyName === "林间精怪", "elf fight names its own monsters");
-assert(worldById("elf").minBuyIn === 60 && worldById("elf").winGold === 48, "elf buy-in and gold stay");
+assert(worldById("elf").minBuyIn === 800 && worldById("elf").winGold === 25, "elf buy-in and gold stay");
 assert(canSit({ ...simulated, currentWorld: "elf" }, "elf"), "unlocked elf table can be sat");
 
 const dealt = startHand({ seats: table(7), button: 2, rng: () => 0.4 });
@@ -235,7 +237,7 @@ assert(settledWin.currentWorld === "village", "win does not auto-travel");
 const armed = { ...fresh, gold: 200, weapons: [STARTER_WEAPON, "sand-nail" as const], equippedWeapon: "sand-nail" as const };
 const startedLoss = startCombat(armed, () => 0.1);
 const settledLoss = finishCombat(startedLoss, false, []);
-assert(settledLoss.gold === 164, "loss drops gold");
+assert(settledLoss.gold === 400, "loss drops gold then broke loan tops up to min buy-in");
 assert(settledLoss.weapons.includes("sand-nail"), "loss keeps weapons");
 
 const pickupWin = finishCombat(
@@ -244,8 +246,9 @@ const pickupWin = finishCombat(
   [{ kind: "chest", weaponId: "sand-nail", gold: 18, material: "scrap", materialCount: 1 }],
 );
 assert(!pickupWin.weapons.includes("sand-nail"), "combat pickup weapons stay temporary");
-assert(pickupWin.materials.scrap === 0, "combat pickup materials stay temporary");
-assert(pickupWin.gold === 100 + worldById("village").winGold, "field gold does not persist");
+assert(pickupWin.materials.scrap === 1, "combat win converts to materials");
+assert(pickupWin.gold === 400, "first clear gold 40, field gold does not persist");
+assert(pickupWin.reputation === 35, "boss first clear reputation +35");
 
 const demonLocked = {
   ...fresh,

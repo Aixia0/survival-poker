@@ -241,8 +241,8 @@ export function startHand(options: {
   smallBlind?: number;
   bigBlind?: number;
 }): PokerHand {
-  if (options.seats.length < MIN_TABLE || options.seats.length > MAX_TABLE) {
-    throw new Error(`Table must have ${MIN_TABLE} to ${MAX_TABLE} players`);
+  if (options.seats.length < 2 || options.seats.length > MAX_TABLE) {
+    throw new Error(`Table must have 2 to ${MAX_TABLE} players`);
   }
 
   const rng = options.rng ?? Math.random;
@@ -275,13 +275,14 @@ export function startHand(options: {
     bigBlind: options.bigBlind ?? BIG_BLIND,
   };
 
-  const sbIndex = nextIndex(hand, hand.button, () => true);
+  const headsUp = seats.length === 2;
+  const sbIndex = headsUp ? hand.button : nextIndex(hand, hand.button, () => true);
   const bbIndex = nextIndex(hand, sbIndex, () => true);
   const sb = putChips(hand, sbIndex, hand.smallBlind);
   const bb = putChips(hand, bbIndex, hand.bigBlind);
   hand.history.push({ seat: sbIndex, street: "preflop", action: "blind", amount: sb });
   hand.history.push({ seat: bbIndex, street: "preflop", action: "blind", amount: bb });
-  hand.toAct = firstToAct(hand, false);
+  hand.toAct = headsUp ? sbIndex : firstToAct(hand, false);
 
   if (liveSeats(hand).length <= 1 || hand.seats.filter(canAct).length === 0) {
     if (!awardUncontested(hand)) settleShowdown(hand);
