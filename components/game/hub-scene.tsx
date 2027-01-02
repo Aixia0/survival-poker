@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { PAPER_CAST, VILLAGE_LANDSCAPE_BG, WEAPON_ICON } from "@/components/game/paper-looks";
+import { HUB_BUNNY, HUB_FOX, HUB_OWL, VILLAGE_LANDSCAPE_BG, WEAPON_ICON } from "@/components/game/paper-looks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -125,52 +125,31 @@ export function HubScene({
         <div className="hub-sky-block" aria-hidden />
         <div className="hub-ground-block" aria-hidden />
 
-        <div className="hub-cast" aria-hidden>
-          {PAPER_CAST.slice(0, 3).map((cast, index) => (
-            <span key={cast.key} className={`hub-cast-figure hub-cast-${cast.key} paper-sway`} style={swayStyle(index + 5)}>
-              <PaperAsset src={cast.full} alt={cast.name} label={cast.name} emoji={cast.emoji} width={72} height={96} />
-            </span>
-          ))}
-        </div>
-        <button type="button" className="hub-prop hub-table" onClick={onTable} data-testid="hub-table">
-          <span className="paper-sway" style={swayStyle(0)}>
-            <span className="paper-nameplate">牌桌</span>
+        <button type="button" className="hub-entrance hub-entrance-shop" onClick={onShop} data-testid="shop-button" aria-label="商店摊">
+          <span className="paper-nameplate">商店摊</span>
+          <span className="hub-entrance-figure paper-sway" style={swayStyle(1)}>
+            <PaperAsset src={HUB_FOX} alt="狐狸店主阿狸" label="阿狸" emoji="🦊" width={616} height={1102} />
           </span>
         </button>
-        <button type="button" className="hub-prop hub-shop" onClick={onShop} data-testid="shop-button">
-          <span className="paper-sway" style={swayStyle(1)}>
-            <span className="paper-nameplate">商店摊</span>
+        <button type="button" className="hub-entrance hub-entrance-table" onClick={onTable} data-testid="hub-table" aria-label="牌桌入座">
+          <span className="paper-nameplate">牌桌</span>
+          <span className="hub-entrance-figure paper-sway" style={swayStyle(0)}>
+            <PaperAsset src={HUB_BUNNY} alt="团团" label="团团" emoji="🐰" width={636} height={1049} />
           </span>
         </button>
-        <button type="button" className="hub-prop hub-map" onClick={() => setMapOpen(true)} data-testid="hub-map">
-          <span className="paper-sway" style={swayStyle(2)}>
-            <span className="paper-nameplate">告示牌</span>
+        <button type="button" className="hub-entrance hub-entrance-map" onClick={() => setMapOpen(true)} data-testid="hub-map" aria-label="告示牌地图">
+          <span className="paper-nameplate">告示牌</span>
+          <span className="hub-entrance-figure paper-sway" style={swayStyle(2)}>
+            <PaperAsset src={HUB_OWL} alt="猫头鹰学者老枭" label="老枭" emoji="🦉" width={594} height={959} />
           </span>
         </button>
-        <button
-          type="button"
-          className="hub-prop hub-path"
-          onClick={onFight}
-          disabled={!fightReady}
-          data-testid="hub-path"
-        >
-          <span className="paper-sway" style={swayStyle(3)}>
-            <span className="paper-nameplate">村口小径</span>
-          </span>
+        <button type="button" className="hub-entrance hub-entrance-rack" onClick={onShop} data-testid="weapon-rack" aria-label="武器架">
+          <PaperAsset className="hub-rack-icon" src={WEAPON_ICON[game.equippedWeapon]} alt={weapon.name} label={weapon.name} width={64} height={40} />
+          <span className="paper-nameplate">武器架</span>
         </button>
-        <div className="hub-prop hub-rack" data-testid="weapon-rack">
-          <span className="paper-sway" style={swayStyle(4)}>
-            <PaperAsset
-              className="hub-rack-icon"
-              src={WEAPON_ICON[game.equippedWeapon]}
-              alt={weapon.name}
-              label={weapon.name}
-              width={64}
-              height={40}
-            />
-            <span className="paper-nameplate">武器架</span>
-          </span>
-        </div>
+        <button type="button" className="hub-entrance hub-entrance-path" onClick={onFight} disabled={!fightReady} data-testid="hub-path" aria-label="村口小径出村">
+          <span className="paper-nameplate">👣 村口小径</span>
+        </button>
         <div className="sr-only" data-testid="village-shop">
           商店门口
         </div>

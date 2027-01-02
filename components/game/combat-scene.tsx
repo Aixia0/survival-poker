@@ -355,9 +355,11 @@ function worldMobFilter(worldId: CombatFight["worldId"]): string {
 export function CombatScene({
   fight,
   onFinish,
+  onLeave,
 }: {
   fight: CombatFight;
   onFinish: (won: boolean, pickups: ArenaPickup[]) => void;
+  onLeave: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -761,7 +763,10 @@ export function CombatScene({
       data-boss={fight.bossName}
     >
       <div className="combat-hud">
-        <div>
+        <button type="button" className="paper-back-btn" onClick={onLeave} data-testid="combat-leave">
+          ← 回村里
+        </button>
+        <div className="combat-hud-main">
           <p className="text-sm font-bold tracking-[0.04em]">
             割草开战 · {hud.boss ? fight.bossName : fight.enemyName}
           </p>

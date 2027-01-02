@@ -14,6 +14,11 @@ export const WORLD_BG: Record<WorldId, string> = {
   demon: VILLAGE_BG,
 };
 
+// 主界面专属全身角色（与牌桌半身像分开设计，透明底）
+export const HUB_FOX = `${PAPER_ASSET_ROOT}/hub_fox.webp`;
+export const HUB_BUNNY = `${PAPER_ASSET_ROOT}/hub_bunny.webp`;
+export const HUB_OWL = `${PAPER_ASSET_ROOT}/hub_owl.webp`;
+
 export const TAVERN_BG = `${PAPER_ASSET_ROOT}/tavern_table_bg.webp`;
 export const VILLAGE_LANDSCAPE_BG = `${PAPER_ASSET_ROOT}/world_village_landscape_bg.webp`;
 

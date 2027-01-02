@@ -2857,3 +2857,116 @@
   }
   .paper-flying-chips { opacity: 0; }
 }
+
+/* ===== 弹窗居中修复 + 主界面可点人物 + 返回按钮 ===== */
+/* 根因：Tailwind -translate-x-1/2 用 translate 属性，与自定义 transform 双重位移导致弹窗左偏半宽 */
+.hub-dialog, .hub-dialog-wide {
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  translate: none !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(92vw, 163.56dvh, 560px) !important;
+  max-width: min(92vw, 163.56dvh, 560px) !important;
+  max-height: min(92dvh, 51.75vw);
+  border-radius: 22px !important;
+  margin: 0 !important;
+}
+.hub-dialog-wide {
+  width: min(92vw, 163.56dvh, 1020px) !important;
+  max-width: min(92vw, 163.56dvh, 1020px) !important;
+}
+.hub-dialog .hub-card-list, .hub-dialog .hub-shop-grid {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 主界面入口：人物+标签整块可点 */
+.hub-entrance {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6cqh;
+  border: 0;
+  background: transparent;
+  color: var(--paper-ink);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.hub-entrance .paper-nameplate {
+  font-size: clamp(10px, 1.3cqw, 15px);
+  padding: 0.4cqh 0.9cqw;
+  transition: transform 0.15s ease;
+}
+.hub-entrance-figure {
+  position: relative;
+  display: block;
+  transition: transform 0.18s ease;
+}
+.hub-entrance-figure::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0.5cqh;
+  z-index: -1;
+  width: 72%;
+  height: 2.2cqh;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(46,32,18,0.5) 0%, rgba(46,32,18,0.22) 55%, transparent 72%);
+  filter: blur(2px);
+}
+.hub-entrance-figure .paper-asset,
+.hub-entrance-figure .paper-asset img {
+  width: auto !important;
+  height: 23cqh !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+  overflow: visible;
+}
+.hub-entrance-figure .paper-asset img {
+  filter: drop-shadow(0 0.6cqh 0.5cqh rgba(46,32,18,0.35)) saturate(1.05);
+}
+.hub-entrance:hover .hub-entrance-figure,
+.hub-entrance:focus-visible .hub-entrance-figure { transform: scale(1.06) translateY(-0.6cqh); }
+.hub-entrance:hover .paper-nameplate,
+.hub-entrance:focus-visible .paper-nameplate { transform: scale(1.08); }
+.hub-entrance:active .hub-entrance-figure { transform: scale(0.98); }
+.hub-entrance:disabled { opacity: 0.55; cursor: default; }
+.hub-entrance-shop { left: 1%; top: 24%; width: 24%; height: 56%; }
+.hub-entrance-table { left: 50%; bottom: 10.5%; width: 30%; height: 50%; transform: translateX(-50%); }
+.hub-entrance-table .hub-entrance-figure .paper-asset,
+.hub-entrance-table .hub-entrance-figure .paper-asset img { height: 20cqh !important; }
+.hub-entrance-map { right: 1%; top: 22%; width: 22%; height: 56%; }
+.hub-entrance-rack { right: 3%; bottom: 12.5%; width: 13%; }
+.hub-entrance-rack .hub-rack-icon { width: 4.6cqw !important; height: auto !important; }
+.hub-entrance-rack:hover .hub-rack-icon { transform: scale(1.1) rotate(-3deg); }
+.hub-entrance-path { right: 1.5%; bottom: 1.5%; width: 16%; height: 9%; justify-content: center; }
+/* 底部双按钮不盖标签：入口整体在按钮带上方，按钮层级低于标签区 */
+.hub-actions { z-index: 4; }
+
+.paper-back-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  border: 2px solid var(--paper-ink);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff6e4, #f6e8cf);
+  color: var(--paper-ink);
+  font-weight: 900;
+  font-size: clamp(11px, 1.35cqw, 15px);
+  padding: 0.55cqh 1.1cqw;
+  box-shadow: 0 3px 0 rgba(74,50,32,0.35);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.paper-back-btn:hover { transform: translateY(-1px); }
+.paper-back-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(74,50,32,0.35); }
+.combat-hud-main { flex: 1; min-width: 0; }

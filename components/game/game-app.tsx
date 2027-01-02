@@ -248,6 +248,29 @@ export function GameApp() {
     setHand(next);
   }
 
+  // 离桌：未打完按弃牌结算——身后筹码带回，已投入底池的注留下；金币不蒸发也不白退
+  function leaveTable() {
+    if (!hand) return;
+    if (hand.handOver) {
+      settledHand.current = hand;
+      setGame((state) => (state.screen === "poker" ? settleFinishedHand(state, hand) : state));
+      return;
+    }
+    settledHand.current = hand;
+    const remaining = playerSeat(hand).stack;
+    setHand(null);
+    setGame((state) => backToVillage(settlePokerOutcome(state, remaining, false, false)));
+  }
+
+  // 战斗撤退：不扣金币不给经验，临时拾取按规则不带走
+  function leaveCombat() {
+    setGame((state) =>
+      state.screen === "combat"
+        ? { ...state, screen: "village" as const, activeCombat: null }
+        : state,
+    );
+  }
+
   function finishResult() {
     settledHand.current = null;
     setHand(null);
@@ -293,6 +316,7 @@ export function GameApp() {
             dealing={!tableReady}
             thinkMs={aiPlan?.wait ?? null}
             onAct={act}
+            onLeave={leaveTable}
           />
         ) : null}
         {game.screen === "result" && game.lastResult ? (
@@ -303,6 +327,7 @@ export function GameApp() {
             key={`${game.activeCombat.worldId}-${game.activeCombat.seed}`}
             fight={game.activeCombat}
             onFinish={(won, pickups: ArenaPickup[]) => setGame((state) => finishCombat(state, won, pickups))}
+            onLeave={leaveCombat}
           />
         ) : null}
         {game.screen === "combatResult" && game.lastCombat ? (
@@ -319,12 +344,14 @@ function PokerScreen({
   dealing,
   thinkMs,
   onAct,
+  onLeave,
 }: {
   game: GameState;
   hand: PokerHand;
   dealing: boolean;
   thinkMs: number | null;
   onAct: (action: PlayerAction) => void;
+  onLeave: () => void;
 }) {
   const playerIndex = playerSeatIndex(hand);
   const player = hand.seats[playerIndex];
@@ -352,6 +379,9 @@ function PokerScreen({
   return (
     <section className="seatview-poker flex flex-1 flex-col" data-testid="poker-table" data-world={game.currentWorld}>
       <div className="seatview-hud">
+        <button type="button" className="paper-back-btn" onClick={onLeave} data-testid="poker-leave">
+          ← 回村里
+        </button>
         <span className="seatview-hud-world">{game.currentWorld === "demon" ? "魔王城特殊牌" : world.name}</span>
         <span className="seatview-hud-pot">底池 {hand.pot}</span>
         <span className="seatview-hud-stack">你 {player.stack}</span>
