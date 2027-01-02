@@ -2970,3 +2970,190 @@
 .paper-back-btn:hover { transform: translateY(-1px); }
 .paper-back-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(74,50,32,0.35); }
 .combat-hud-main { flex: 1; min-width: 0; }
+
+/* ===== 主界面人物比例修复 + 入口融合场景 + 筹码弹窗 + 摊牌特效 ===== */
+/* 人物图：给容器明确宽高比，宽度不再塌陷成窄白条；兜底也占满同一盒子 */
+.hub-entrance-figure .paper-asset,
+.hub-table-figure .paper-asset,
+.hub-path-owl .paper-asset,
+.hub-battle-emblem .paper-asset {
+  display: block;
+  flex: none;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.hub-entrance-figure .paper-asset { width: calc(26cqh * 0.56) !important; height: 26cqh !important; }
+.hub-table-figure .paper-asset { width: calc(19cqh * 0.62) !important; height: 19cqh !important; }
+.hub-table-figure.is-bunny .paper-asset { width: calc(21cqh * 0.61) !important; height: 21cqh !important; }
+.hub-path-owl .paper-asset { width: calc(19cqh * 0.62) !important; height: 19cqh !important; }
+.hub-battle-emblem .paper-asset { width: 15cqh !important; height: 15cqh !important; }
+.hub-entrance-figure .paper-asset img,
+.hub-table-figure .paper-asset img,
+.hub-path-owl .paper-asset img,
+.hub-battle-emblem .paper-asset img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  filter: drop-shadow(0 0.6cqh 0.5cqh rgba(46,32,18,0.35)) saturate(1.05);
+}
+.hub-entrance-figure .paper-asset-fallback,
+.hub-table-figure .paper-asset-fallback,
+.hub-path-owl .paper-asset-fallback,
+.hub-battle-emblem .paper-asset-fallback {
+  width: 100%; height: 100%;
+  border: 2px dashed rgba(74,50,32,0.45);
+  border-radius: 18px;
+  background: rgba(253,243,220,0.85);
+}
+.hub-entrance-figure .paper-asset-emoji,
+.hub-table-figure .paper-asset-emoji,
+.hub-path-owl .paper-asset-emoji { font-size: 7cqh; }
+.hub-battle-emblem .paper-asset-emoji { font-size: 8cqh; }
+
+/* 入口布局：入座融合牌桌、出村融合小径+徽章、告示牌只留标签 */
+.hub-entrance-shop { left: 2%; top: 30%; width: 20%; height: 52%; }
+.hub-entrance-table {
+  left: 50%; bottom: 1%; width: 42%; height: 56%;
+  transform: translateX(-50%);
+}
+.hub-table-figure { position: absolute; display: block; transition: transform 0.18s ease; }
+.hub-table-figure::after {
+  content: ""; position: absolute; left: 50%; bottom: 0.4cqh; z-index: -1;
+  width: 76%; height: 2cqh; transform: translateX(-50%); border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(46,32,18,0.5), transparent 72%);
+  filter: blur(2px);
+}
+.hub-table-figure.is-raccoon { left: 0; bottom: 34%; }
+.hub-table-figure.is-cat { right: 0; bottom: 36%; }
+.hub-table-figure.is-frog { right: 15%; bottom: 2%; }
+.hub-table-figure.is-bunny { left: 15%; bottom: 0; }
+.hub-entrance-table:hover .hub-table-figure,
+.hub-entrance-table:focus-visible .hub-table-figure { transform: translateY(-0.6cqh) scale(1.04); }
+.hub-sit-sign {
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%,-50%) rotate(-2deg);
+  padding: 0.9cqh 1.8cqw; border: 2.5px solid #4a3220; border-radius: 12px;
+  background: linear-gradient(180deg,#b07a45,#8a5a30); color: #fff6e4;
+  font-size: clamp(14px,2cqw,24px); font-weight: 900; letter-spacing: 0.08em;
+  box-shadow: 0 4px 0 rgba(46,32,18,0.5), inset 0 0 0 2px rgba(255,246,228,0.35);
+  transition: transform 0.15s ease; white-space: nowrap;
+}
+.hub-entrance-table:hover .hub-sit-sign { transform: translate(-50%,-54%) rotate(-2deg) scale(1.07); }
+.hub-entrance-table:disabled .hub-sit-sign { filter: grayscale(0.6); }
+.hub-entrance-map { right: 7.5%; top: 54%; width: auto; height: auto; }
+.hub-entrance-rack { right: 3.5%; bottom: 31%; width: 11%; }
+.hub-path-owl {
+  position: absolute; right: 18%; bottom: 1.5%; z-index: 3;
+  display: block; pointer-events: none;
+}
+.hub-entrance-path {
+  right: 1%; bottom: 1.5%; width: 16%; height: 30%;
+  justify-content: flex-end; gap: 0.4cqh;
+}
+.hub-battle-emblem { display: block; transition: transform 0.18s ease; }
+.hub-entrance-path:hover .hub-battle-emblem,
+.hub-entrance-path:focus-visible .hub-battle-emblem { transform: scale(1.08) rotate(-3deg); }
+.hub-path-sign {
+  padding: 0.7cqh 1.2cqw; border: 2.5px solid #4a3220; border-radius: 10px;
+  background: linear-gradient(180deg,#b07a45,#8a5a30); color: #fff6e4;
+  font-size: clamp(11px,1.45cqw,18px); font-weight: 900; white-space: nowrap;
+  box-shadow: 0 4px 0 rgba(46,32,18,0.5), inset 0 0 0 2px rgba(255,246,228,0.35);
+}
+.hub-entrance-path:disabled .hub-path-sign { filter: grayscale(0.6); }
+
+/* 弹窗真正居中：fixed inset 0 + margin auto，不依赖 translate */
+.hub-dialog, .hub-dialog-wide {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  height: fit-content;
+  max-height: min(92dvh, 51.75vw);
+  translate: none !important;
+  transform: none !important;
+}
+
+/* 带入筹码选择 */
+.hub-buyin-chips {
+  display: flex; justify-content: center; align-items: flex-end;
+  gap: 2.2cqw; padding: 2.4cqh 0 1cqh;
+}
+.hub-buyin-chip {
+  position: relative; flex: none;
+  width: 13cqh; height: 13cqh; min-width: 64px; min-height: 64px;
+  border-radius: 50%; cursor: pointer; font: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 3px dashed rgba(255,246,228,0.9);
+  outline: 3px solid #4a3220; outline-offset: -9px;
+  color: #fff6e4; font-weight: 900;
+  box-shadow: 0 5px 0 rgba(46,32,18,0.45), inset 0 0 0 4px rgba(255,246,228,0.25);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.hub-buyin-chip.chip-0 { background: radial-gradient(circle at 38% 32%, #f2b25c, #e8873a 68%); }
+.hub-buyin-chip.chip-1 { background: radial-gradient(circle at 38% 32%, #4fae8b, #2e7d5b 68%); }
+.hub-buyin-chip.chip-2 { background: radial-gradient(circle at 38% 32%, #4a9db3, #2a7f8e 68%); }
+.hub-buyin-chip.chip-3 { background: radial-gradient(circle at 38% 32%, #e0705f, #c0392b 68%); }
+.hub-buyin-chip:hover { transform: translateY(-0.8cqh); }
+.hub-buyin-chip.is-selected {
+  transform: translateY(-1.4cqh) scale(1.16);
+  box-shadow: 0 0 0 4px rgba(232,195,106,0.85), 0 9px 0 rgba(46,32,18,0.45), inset 0 0 0 4px rgba(255,246,228,0.4);
+}
+.hub-buyin-chip-value { font-size: clamp(18px,3.2cqh,30px); line-height: 1.05; text-shadow: 0 2px 0 rgba(46,32,18,0.35); }
+.hub-buyin-chip-unit { font-size: clamp(10px,1.6cqh,14px); opacity: 0.92; }
+.hub-buyin-summary { text-align: center; font-weight: 800; color: #4a3220; margin: 0.6cqh 0; }
+.hub-buyin-confirm { width: 100%; height: 7cqh; min-height: 44px; font-size: clamp(15px,2.2cqh,21px) !important; }
+
+/* 摊牌胜利特效 */
+.paper-opp.is-winner { z-index: 6; }
+.paper-opp.is-winner .paper-opp-head { transform: scale(1.22); transition: transform 0.35s ease; }
+.paper-opp.is-winner .paper-avatar-circle {
+  border-color: #c99327;
+  box-shadow: 0 0 0 5px rgba(232,195,106,0.9), 0 0 34px 10px rgba(232,195,106,0.75), 0 4px 0 rgba(46,32,18,0.45);
+  animation: paper-winner-pulse 0.9s ease-in-out infinite alternate;
+}
+.paper-player-avatar.is-winner .paper-avatar-circle {
+  border-color: #c99327;
+  box-shadow: 0 0 0 5px rgba(232,195,106,0.9), 0 0 34px 10px rgba(232,195,106,0.75), 0 4px 0 rgba(46,32,18,0.45);
+  animation: paper-winner-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes paper-winner-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.09); }
+}
+.paper-opp.is-dimmed, .paper-player-avatar.is-dimmed { opacity: 0.45; filter: grayscale(0.85); }
+.paper-showdown-banner {
+  position: absolute; left: 50%; top: 46%; z-index: 12;
+  transform: translate(-50%,-50%);
+  display: flex; gap: 2cqw; pointer-events: none;
+  animation: paper-showdown-in 0.45s cubic-bezier(0.2,1.4,0.4,1) both;
+}
+@keyframes paper-showdown-in {
+  from { opacity: 0; transform: translate(-50%,-42%) scale(0.82); }
+  to { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+}
+.paper-showdown-winner {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5cqh;
+  padding: 1.6cqh 2.2cqw; border: 3px solid #c99327; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255,250,240,0.97), rgba(246,232,207,0.97));
+  box-shadow: 0 0 0 4px rgba(232,195,106,0.55), 0 14px 34px rgba(46,32,18,0.5);
+  text-align: center;
+}
+.paper-showdown-stars { font-size: clamp(16px,2.6cqh,26px); }
+.paper-showdown-title { margin: 0; font-size: clamp(20px,4.2cqh,38px); font-weight: 900; color: #4a3220; }
+.paper-showdown-cards { display: flex; justify-content: center; margin: 0.4cqh 0; }
+.paper-showdown-card { display: block; filter: drop-shadow(0 0.8cqh 0.8cqh rgba(46,32,18,0.4)); }
+.paper-showdown-card.is-left { transform: rotate(-7deg); margin-right: -1.2cqw; }
+.paper-showdown-card.is-right { transform: rotate(7deg); }
+.paper-showdown-label { margin: 0; font-size: clamp(18px,3.6cqh,32px); font-weight: 900; color: #c0392b; letter-spacing: 0.06em; }
+.paper-showdown-amount { margin: 0; font-size: clamp(16px,3cqh,27px); font-weight: 900; color: #2e7d5b; }
+.paper-confetti-bit { animation-duration: 2.6s; }
+.paper-showdown-controls { justify-content: center; }
+.paper-showdown-continue {
+  min-width: 30cqw; height: 8cqh; min-height: 46px;
+  font-size: clamp(16px,2.6cqh,24px) !important; font-weight: 900;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-showdown-banner, .paper-opp.is-winner .paper-avatar-circle,
+  .paper-player-avatar.is-winner .paper-avatar-circle { animation: none !important; }
+}

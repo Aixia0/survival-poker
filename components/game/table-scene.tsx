@@ -8,7 +8,7 @@ import { RANK_MARK } from "@/lib/game/cards";
 import type { DrawHint } from "@/lib/game/draws";
 import { madeStrength } from "@/lib/game/evaluate";
 import type { PokerHand, Seat } from "@/lib/game/poker";
-import { playerHandLabel } from "@/lib/game/poker";
+import { playerHandLabel, seatHandLabel } from "@/lib/game/poker";
 import type { ActionRecord, WorldId } from "@/lib/game/types";
 
 /** 座位沿椭圆桌沿分布（left/top 为舞台百分比，头像中心点） */
@@ -223,6 +223,7 @@ export function TableScene({
               isButton={hand.button === index}
               lastAction={lastActionThisStreet(hand, index)}
               winner={hand.handOver && hand.winners.includes(index)}
+              dimmed={hand.handOver && !hand.winners.includes(index)}
               revealShowdown={revealShowdown}
               dealing={dealing}
             />
@@ -305,7 +306,7 @@ export function TableScene({
       ) : null}
 
       <div className="paper-table-player" data-testid="player-hole">
-        <div className={`paper-player-avatar ${playerActing ? "is-acting" : ""} ${player.folded ? "is-folded" : ""}`}>
+        <div className={`paper-player-avatar ${playerActing ? "is-acting" : ""} ${player.folded ? "is-folded" : ""} ${playerWon ? "is-winner" : ""} ${hand.handOver && !playerWon ? "is-dimmed" : ""}`}>
           {playerActing ? <ThinkRing durationMs={10000} ringKey={`player-${hand.history.length}`} /> : null}
           <span className="paper-avatar-circle">
             <PaperAsset
@@ -352,9 +353,42 @@ export function TableScene({
         </div>
       </div>
 
-      {playerWon ? (
+      {hand.handOver && hand.winners.length > 0 ? (
+        <div className="paper-showdown-banner" data-testid="showdown-banner" role="status">
+          {hand.winners.map((winnerIndex) => {
+            const seat = hand.seats[winnerIndex];
+            const order = opponents.findIndex(({ index }) => index === winnerIndex);
+            const name = seat.isPlayer ? "你" : paperCastBySeat(Math.max(0, order)).name;
+            const label =
+              hand.board.length >= 5 || hand.street === "showdown"
+                ? seatHandLabel(hand, winnerIndex)
+                : "对手弃牌";
+            const share = Math.floor(hand.pot / hand.winners.length);
+            return (
+              <div key={winnerIndex} className="paper-showdown-winner">
+                <span className="paper-showdown-stars" aria-hidden>✨🏆✨</span>
+                <p className="paper-showdown-title">
+                  {name} 赢下底池
+                </p>
+                <span className="paper-showdown-cards" aria-hidden>
+                  <span className="paper-showdown-card is-left">
+                    <PlayingCard card={seat.hole[0]} flipReveal />
+                  </span>
+                  <span className="paper-showdown-card is-right">
+                    <PlayingCard card={seat.hole[1]} flipReveal delayMs={160} />
+                  </span>
+                </span>
+                <p className="paper-showdown-label">{label}</p>
+                <p className="paper-showdown-amount">+{share} 金</p>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {hand.handOver ? (
         <div className="paper-confetti" aria-hidden>
-          {Array.from({ length: 14 }).map((_, index) => (
+          {Array.from({ length: 28 }).map((_, index) => (
             <span key={index} className={`paper-confetti-bit bit-${index % 5}`} />
           ))}
         </div>
@@ -373,6 +407,7 @@ function PaperOpponent({
   isButton,
   lastAction,
   winner,
+  dimmed,
   revealShowdown,
   dealing,
 }: {
@@ -385,6 +420,7 @@ function PaperOpponent({
   isButton: boolean;
   lastAction: ActionRecord | null;
   winner: boolean;
+  dimmed: boolean;
   revealShowdown: boolean;
   dealing: boolean;
 }) {
@@ -393,7 +429,7 @@ function PaperOpponent({
   const showAction = lastAction && !acting;
   return (
     <div
-      className={`paper-opp ${side} ${acting ? "is-acting" : ""} ${seat.folded ? "is-folded" : ""} ${winner ? "is-winner" : ""}`}
+      className={`paper-opp ${side} ${acting ? "is-acting" : ""} ${seat.folded ? "is-folded" : ""} ${winner ? "is-winner" : ""} ${dimmed ? "is-dimmed" : ""}`}
       style={{ left: `${place.left}%`, top: `${place.top}%` }}
       data-testid="seated-character"
     >

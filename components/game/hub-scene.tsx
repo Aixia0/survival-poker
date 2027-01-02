@@ -2,7 +2,17 @@
 
 import { useState, type CSSProperties } from "react";
 import { PaperAsset } from "@/components/game/paper-asset";
-import { HUB_BUNNY, HUB_FOX, HUB_OWL, VILLAGE_LANDSCAPE_BG, WEAPON_ICON } from "@/components/game/paper-looks";
+import {
+  BATTLE_EMBLEM,
+  HUB_BUNNY,
+  HUB_CAT,
+  HUB_FOX,
+  HUB_FROG,
+  HUB_OWL,
+  HUB_RACCOON,
+  VILLAGE_LANDSCAPE_BG,
+  WEAPON_ICON,
+} from "@/components/game/paper-looks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -85,6 +95,9 @@ export function HubScene({
   const weapon = WEAPON_INFO[game.equippedWeapon];
   const stats = levelStats(game.level);
   const [mapOpen, setMapOpen] = useState(false);
+  const buyIns = buyInOptions(game.gold, game.currentWorld);
+  const [pickedBuyIn, setPickedBuyIn] = useState<number | null>(null);
+  const selectedBuyIn = pickedBuyIn != null && buyIns.includes(pickedBuyIn) ? pickedBuyIn : (buyIns[0] ?? null);
 
   return (
     <div className="hub-shell" data-testid="village-screen" data-world={game.currentWorld}>
@@ -128,27 +141,56 @@ export function HubScene({
         <button type="button" className="hub-entrance hub-entrance-shop" onClick={onShop} data-testid="shop-button" aria-label="商店摊">
           <span className="paper-nameplate">商店摊</span>
           <span className="hub-entrance-figure paper-sway" style={swayStyle(1)}>
-            <PaperAsset src={HUB_FOX} alt="狐狸店主阿狸" label="阿狸" emoji="🦊" width={616} height={1102} />
+            <PaperAsset src={HUB_FOX} alt="摊铺老板狐狸阿狸" label="阿狸" emoji="🦊" width={616} height={1102} />
           </span>
         </button>
-        <button type="button" className="hub-entrance hub-entrance-table" onClick={onTable} data-testid="hub-table" aria-label="牌桌入座">
-          <span className="paper-nameplate">牌桌</span>
-          <span className="hub-entrance-figure paper-sway" style={swayStyle(0)}>
-            <PaperAsset src={HUB_BUNNY} alt="团团" label="团团" emoji="🐰" width={636} height={1049} />
+        <button
+          type="button"
+          className="hub-entrance hub-entrance-table"
+          onClick={onTable}
+          data-testid="hub-table"
+          aria-label="牌桌入座"
+        >
+          <span className="hub-table-figure is-raccoon paper-sway" style={swayStyle(3)} aria-hidden>
+            <PaperAsset src={HUB_RACCOON} alt="" label="阿浣" emoji="🦝" width={616} height={916} />
+          </span>
+          <span className="hub-table-figure is-cat paper-sway" style={swayStyle(4)} aria-hidden>
+            <PaperAsset src={HUB_CAT} alt="" label="夜瞳" emoji="🐱" width={568} height={935} />
+          </span>
+          <span className="hub-table-figure is-frog paper-sway" style={swayStyle(2)} aria-hidden>
+            <PaperAsset src={HUB_FROG} alt="" label="呱仔" emoji="🐸" width={636} height={1015} />
+          </span>
+          <span className="hub-table-figure is-bunny paper-sway" style={swayStyle(0)} aria-hidden>
+            <PaperAsset src={HUB_BUNNY} alt="" label="团团" emoji="🐰" width={636} height={1049} />
+          </span>
+          <span className="hub-sit-sign" data-testid="sit-button">
+            {seated ? `🪑 ${game.currentWorld === "demon" ? "特殊牌" : "入座"}` : `金币不足 ${world.minBuyIn}`}
           </span>
         </button>
         <button type="button" className="hub-entrance hub-entrance-map" onClick={() => setMapOpen(true)} data-testid="hub-map" aria-label="告示牌地图">
           <span className="paper-nameplate">告示牌</span>
-          <span className="hub-entrance-figure paper-sway" style={swayStyle(2)}>
-            <PaperAsset src={HUB_OWL} alt="猫头鹰学者老枭" label="老枭" emoji="🦉" width={594} height={959} />
-          </span>
         </button>
         <button type="button" className="hub-entrance hub-entrance-rack" onClick={onShop} data-testid="weapon-rack" aria-label="武器架">
           <PaperAsset className="hub-rack-icon" src={WEAPON_ICON[game.equippedWeapon]} alt={weapon.name} label={weapon.name} width={64} height={40} />
           <span className="paper-nameplate">武器架</span>
         </button>
-        <button type="button" className="hub-entrance hub-entrance-path" onClick={onFight} disabled={!fightReady} data-testid="hub-path" aria-label="村口小径出村">
-          <span className="paper-nameplate">👣 村口小径</span>
+        <span className="hub-path-owl paper-sway" style={swayStyle(2)} aria-hidden>
+          <PaperAsset src={HUB_OWL} alt="" label="老枭" emoji="🦉" width={594} height={959} />
+        </span>
+        <button
+          type="button"
+          className="hub-entrance hub-entrance-path"
+          onClick={onFight}
+          disabled={!fightReady}
+          data-testid="hub-path"
+          aria-label="村口小径出村战斗"
+        >
+          <span className="hub-battle-emblem" aria-hidden>
+            <PaperAsset src={BATTLE_EMBLEM} alt="" label="出村" emoji="⚔️" width={1447} height={1461} />
+          </span>
+          <span className="hub-path-sign" data-testid="fight-button">
+            {fightReady ? `出村 · ${world.enemyName}` : game.finaleWon ? "终局已完成" : "先赢特殊牌"}
+          </span>
         </button>
         <div className="sr-only" data-testid="village-shop">
           商店门口
@@ -169,27 +211,6 @@ export function HubScene({
         </p>
       ) : null}
       {panic.length > 0 ? <p className="hub-note is-warn">{panic.join(" ")}</p> : null}
-
-      <div className="hub-actions">
-        <Button
-          className="paper-btn-raise h-12 w-full"
-          disabled={!seated}
-          onClick={onTable}
-          data-testid="sit-button"
-        >
-          {seated
-            ? `${game.currentWorld === "demon" ? "特殊牌" : "入座"} · ${game.gold} 金`
-            : `金币不足 ${world.minBuyIn}`}
-        </Button>
-        <Button
-          className="paper-btn-call h-12 w-full"
-          onClick={onFight}
-          disabled={!fightReady}
-          data-testid="fight-button"
-        >
-          {fightReady ? `出村 · ${world.enemyName}` : game.finaleWon ? "终局已完成" : "先赢特殊牌"}
-        </Button>
-      </div>
 
       {debug ? (
         <div className="hub-debug paper-panel" data-testid="debug-panel">
@@ -412,13 +433,38 @@ export function HubScene({
               桌上五到七人。盲注 {world.smallBlind}/{world.bigBlind}。你现在有 {game.gold} 金。
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-wrap gap-2">
-            {buyInOptions(game.gold, game.currentWorld).map((value) => (
-              <Button key={value} className="paper-btn-raise" onClick={() => onSit(value)} data-testid={`buyin-${value}`}>
-                带上 {value} 金
+          {buyIns.length > 0 && selectedBuyIn != null ? (
+            <>
+              <div className="hub-buyin-chips" role="radiogroup" aria-label="选择带入金币">
+                {buyIns.map((value, index) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === selectedBuyIn}
+                    className={`hub-buyin-chip chip-${index % 4} ${value === selectedBuyIn ? "is-selected" : ""}`}
+                    onClick={() => setPickedBuyIn(value)}
+                    data-testid={`buyin-${value}`}
+                  >
+                    <span className="hub-buyin-chip-value">{value === game.gold && index === buyIns.length - 1 ? "全部" : value}</span>
+                    <span className="hub-buyin-chip-unit">{value === game.gold && index === buyIns.length - 1 ? `${value} 金` : "金"}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="hub-buyin-summary">
+                盲注 {world.smallBlind}/{world.bigBlind} · 带入 {selectedBuyIn} 金 · 带入后剩余 {game.gold - selectedBuyIn} 金
+              </p>
+              <Button
+                className="paper-btn-raise hub-buyin-confirm"
+                onClick={() => onSit(selectedBuyIn)}
+                data-testid="buyin-confirm"
+              >
+                🪑 入座开局
               </Button>
-            ))}
-          </div>
+            </>
+          ) : (
+            <p className="hub-buyin-summary">金币不够带入，先去出村割草赚一点，或等今日补助。</p>
+          )}
         </DialogContent>
       </Dialog>
     </div>

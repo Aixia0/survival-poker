@@ -207,16 +207,7 @@ export function GameApp() {
     return () => window.clearTimeout(timer);
   }, [hand, aiPlan]);
 
-  useEffect(() => {
-    if (!hand?.handOver) return;
-    if (settledHand.current === hand) return;
-    const timer = window.setTimeout(() => {
-      if (settledHand.current === hand) return;
-      settledHand.current = hand;
-      setGame((state) => (state.screen === "poker" ? settleFinishedHand(state, hand) : state));
-    }, 1800);
-    return () => window.clearTimeout(timer);
-  }, [hand]);
+  // 摊牌结算停留：不再自动跳转，等玩家看清赢家/牌型后点「继续」再结算（leaveTable 的 handOver 分支）
 
   const world = worldById(game.currentWorld);
   const panic = useMemo(() => {
@@ -397,6 +388,13 @@ function PokerScreen({
         thinkMs={thinkMs}
       />
 
+      {hand.handOver ? (
+        <div className="paper-control-row paper-showdown-controls">
+          <Button className="paper-btn-raise paper-showdown-continue" onClick={onLeave} data-testid="showdown-continue">
+            继续 →
+          </Button>
+        </div>
+      ) : (
       <div className="paper-control-row">
       <div className="paper-raise-bar" key={`${hand.street}-${hand.toAct}-${minRaise}`}>
         <label className="paper-raise-label">
@@ -467,6 +465,7 @@ function PokerScreen({
         </Button>
       </div>
       </div>
+      )}
     </section>
   );
 }
