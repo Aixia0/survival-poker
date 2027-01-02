@@ -3147,6 +3147,13 @@
 .paper-showdown-card.is-right { transform: rotate(7deg); }
 .paper-showdown-label { margin: 0; font-size: clamp(18px,3.6cqh,32px); font-weight: 900; color: #c0392b; letter-spacing: 0.06em; }
 .paper-showdown-amount { margin: 0; font-size: clamp(16px,3cqh,27px); font-weight: 900; color: #2e7d5b; }
+/* 最佳五张金框：公共牌/赢家手牌中组成最佳牌型的牌 */
+.paper-card-face.is-best,
+.paper-table-board .paper-card-face.paper-card-small.is-best,
+.paper-table-hole .paper-card-face.paper-card.is-best {
+  border-color: #c99327;
+  box-shadow: 0 0 0 3px #e8c36a, 0 0 16px 4px rgba(232,195,106,0.85), 0 3px 0 rgba(74,50,32,0.35);
+}
 .paper-confetti-bit { animation-duration: 2.6s; }
 .paper-showdown-controls { justify-content: center; }
 .paper-showdown-continue {

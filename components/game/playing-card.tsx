@@ -11,6 +11,7 @@ export function PlayingCard({
   animateDeal = false,
   hot = false,
   flipReveal = false,
+  best = false,
   delayMs,
 }: {
   card?: Card;
@@ -21,6 +22,8 @@ export function PlayingCard({
   animateDeal?: boolean;
   hot?: boolean;
   flipReveal?: boolean;
+  /** 摊牌时属于赢家最佳五张，金框高亮 */
+  best?: boolean;
   delayMs?: number;
 }) {
   const sizeClass = tiny ? "paper-card-tiny" : small ? "paper-card-small" : "paper-card";
@@ -46,6 +49,7 @@ export function PlayingCard({
         isRed(card.suit) ? "is-red" : "is-black",
         animateDeal && "paper-deal",
         hot && "is-hot",
+        best && "is-best",
         flipReveal && "paper-flip",
       )}
       style={animateDeal || flipReveal ? { animationDelay: delay } : undefined}

@@ -6,10 +6,10 @@ import { paperCastBySeat, TAVERN_BG } from "@/components/game/paper-looks";
 import { PlayingCard } from "@/components/game/playing-card";
 import { RANK_MARK } from "@/lib/game/cards";
 import type { DrawHint } from "@/lib/game/draws";
-import { madeStrength } from "@/lib/game/evaluate";
+import { evaluateFive, madeStrength } from "@/lib/game/evaluate";
 import type { PokerHand, Seat } from "@/lib/game/poker";
 import { playerHandLabel, seatHandLabel } from "@/lib/game/poker";
-import type { ActionRecord, WorldId } from "@/lib/game/types";
+import type { ActionRecord, Card, WorldId } from "@/lib/game/types";
 
 /** 座位沿椭圆桌沿分布（left/top 为舞台百分比，头像中心点） */
 const SEAT_LAYOUTS: Record<number, Array<{ left: number; top: number }>> = {
@@ -71,6 +71,95 @@ function lastActionThisStreet(hand: PokerHand, seatIndex: number): ActionRecord 
     if (record.seat === seatIndex && record.street === hand.street) return record;
   }
   return null;
+}
+
+const cardKey = (card: Card) => `${card.rank}${card.suit}`;
+
+/**
+ * 结算后 hand.pot 已清零，按 lib/game 的底池分层规则只读重算每位赢家实际到账，
+ * 横幅金额 = 到账 − 本人投入（结算 delta），边池/未跟注退回都对得上。
+ */
+function settlementAwards(hand: PokerHand, isShowdown: boolean): Map<number, number> {
+  const awards = new Map<number, number>();
+  const totalPot = hand.seats.reduce((sum, seat) => sum + seat.contributed, 0);
+  if (!isShowdown) {
+    for (const winner of hand.winners) awards.set(winner, totalPot);
+    return awards;
+  }
+  const live = hand.seats.map((seat, index) => (seat.folded ? -1 : index)).filter((index) => index >= 0);
+  const levels = [...new Set(hand.seats.map((seat) => seat.contributed).filter((value) => value > 0))].sort(
+    (a, b) => a - b,
+  );
+  let prev = 0;
+  for (const level of levels) {
+    const contributors = hand.seats.filter((seat) => seat.contributed >= level).length;
+    const amount = (level - prev) * contributors;
+    const eligible = hand.seats
+      .map((seat, index) => (!seat.folded && seat.contributed >= level ? index : -1))
+      .filter((index) => index >= 0);
+    prev = level;
+    if (amount <= 0) continue;
+    const contenders = eligible.length > 0 ? eligible : live;
+    if (contenders.length === 0) continue;
+    let bestScore = -Infinity;
+    let tied: number[] = [];
+    for (const index of contenders) {
+      const score = evaluateFiveBestScore(hand, index);
+      if (score > bestScore) {
+        bestScore = score;
+        tied = [index];
+      } else if (score === bestScore) {
+        tied.push(index);
+      }
+    }
+    // 余数按 lib/game 规则从 button 下一位起逐个发 1
+    const ordered: number[] = [];
+    for (let step = 1; step <= hand.seats.length; step += 1) {
+      const index = (hand.button + step) % hand.seats.length;
+      if (tied.includes(index)) ordered.push(index);
+    }
+    const share = Math.floor(amount / ordered.length);
+    let remainder = amount - share * ordered.length;
+    for (const index of ordered) {
+      awards.set(index, (awards.get(index) ?? 0) + share + (remainder > 0 ? 1 : 0));
+      if (remainder > 0) remainder -= 1;
+    }
+  }
+  return awards;
+}
+
+function evaluateFiveBestScore(hand: PokerHand, seatIndex: number): number {
+  return bestFive(hand, seatIndex).score;
+}
+
+/** 赢家最佳五张（手牌+公共牌 7 选 5 取最高分组合），用于金框高亮 */
+function bestFive(hand: PokerHand, seatIndex: number): { score: number; keys: Set<string> } {
+  const cards = [...hand.seats[seatIndex].hole, ...hand.board];
+  let bestScore = -Infinity;
+  let bestKeys = new Set<string>();
+  const walk = (start: number, path: Card[]) => {
+    if (path.length === 5) {
+      const { score } = evaluateFive(path);
+      if (score > bestScore) {
+        bestScore = score;
+        bestKeys = new Set(path.map(cardKey));
+      }
+      return;
+    }
+    for (let i = start; i < cards.length; i += 1) {
+      path.push(cards[i]);
+      walk(i + 1, path);
+      path.pop();
+    }
+  };
+  walk(0, []);
+  return { score: bestScore, keys: bestKeys };
+}
+
+function formatDelta(delta: number): string {
+  if (delta > 0) return `+${delta} 金`;
+  if (delta < 0) return `${delta} 金`;
+  return "0 金";
 }
 
 function strengthTier(strength: number): { label: string; className: string } {
@@ -141,6 +230,15 @@ export function TableScene({
     .filter(({ seat }) => !seat.isPlayer);
   const playerWon = hand.handOver && hand.winners.includes(playerIndex);
   const playerActing = hand.toAct === playerIndex && !hand.handOver && !dealing;
+  // 真摊牌 = 结束时仍有 2+ 人未弃牌；只剩 1 人是弃牌获胜，未摊牌不亮底牌
+  const isShowdown = hand.handOver && hand.seats.filter((seat) => !seat.folded).length > 1;
+  const awards = hand.handOver ? settlementAwards(hand, isShowdown) : new Map<number, number>();
+  const bestByWinner = new Map<number, Set<string>>();
+  if (isShowdown && hand.board.length >= 5) {
+    for (const winner of hand.winners) bestByWinner.set(winner, bestFive(hand, winner).keys);
+  }
+  const boardBestKeys = new Set<string>();
+  for (const keys of bestByWinner.values()) for (const key of keys) boardBestKeys.add(key);
 
   const placeOfSeat = (seatIndex: number) => {
     if (seatIndex === playerIndex) return { left: 50, top: 88 };
@@ -188,6 +286,7 @@ export function TableScene({
                     card={hand.board[index]}
                     small
                     flipReveal
+                    best={boardBestKeys.has(cardKey(hand.board[index]))}
                     delayMs={index < 3 ? index * 160 : 0}
                   />
                 ) : (
@@ -224,7 +323,7 @@ export function TableScene({
               lastAction={lastActionThisStreet(hand, index)}
               winner={hand.handOver && hand.winners.includes(index)}
               dimmed={hand.handOver && !hand.winners.includes(index)}
-              revealShowdown={revealShowdown}
+              revealShowdown={revealShowdown && isShowdown}
               dealing={dealing}
             />
           );
@@ -288,7 +387,7 @@ export function TableScene({
                   }
                   aria-hidden
                 >
-                  <ChipPile amount={hand.pot} />
+                  <ChipPile amount={awards.get(winnerIndex) ?? 0} />
                 </span>
               );
             })
@@ -324,10 +423,10 @@ export function TableScene({
 
         <div className="paper-table-hole" title="手牌">
           <span className="paper-hole-card is-left">
-            <PlayingCard card={player.hole[0]} animateDeal={dealing} dealIndex={0} hot={Boolean(hint?.hot)} />
+            <PlayingCard card={player.hole[0]} animateDeal={dealing} dealIndex={0} hot={Boolean(hint?.hot)} best={Boolean(bestByWinner.get(playerIndex)?.has(cardKey(player.hole[0])))} />
           </span>
           <span className="paper-hole-card is-right">
-            <PlayingCard card={player.hole[1]} animateDeal={dealing} dealIndex={1} hot={Boolean(hint?.hot)} />
+            <PlayingCard card={player.hole[1]} animateDeal={dealing} dealIndex={1} hot={Boolean(hint?.hot)} best={Boolean(bestByWinner.get(playerIndex)?.has(cardKey(player.hole[1])))} />
           </span>
         </div>
 
@@ -359,34 +458,36 @@ export function TableScene({
             const seat = hand.seats[winnerIndex];
             const order = opponents.findIndex(({ index }) => index === winnerIndex);
             const name = seat.isPlayer ? "你" : paperCastBySeat(Math.max(0, order)).name;
-            const label =
-              hand.board.length >= 5 || hand.street === "showdown"
-                ? seatHandLabel(hand, winnerIndex)
-                : "对手弃牌";
-            const share = Math.floor(hand.pot / hand.winners.length);
+            // 实际增减 = 结算到账 − 本人投入（与结算页 delta 同口径）
+            const delta = (awards.get(winnerIndex) ?? 0) - seat.contributed;
+            const bestKeys = bestByWinner.get(winnerIndex);
             return (
               <div key={winnerIndex} className="paper-showdown-winner">
-                <span className="paper-showdown-stars" aria-hidden>✨🏆✨</span>
                 <p className="paper-showdown-title">
                   {name} 赢下底池
                 </p>
-                <span className="paper-showdown-cards" aria-hidden>
-                  <span className="paper-showdown-card is-left">
-                    <PlayingCard card={seat.hole[0]} flipReveal />
-                  </span>
-                  <span className="paper-showdown-card is-right">
-                    <PlayingCard card={seat.hole[1]} flipReveal delayMs={160} />
-                  </span>
-                </span>
-                <p className="paper-showdown-label">{label}</p>
-                <p className="paper-showdown-amount">+{share} 金</p>
+                {isShowdown ? (
+                  <>
+                    <span className="paper-showdown-stars" aria-hidden>✨🏆✨</span>
+                    <span className="paper-showdown-cards" aria-hidden>
+                      <span className="paper-showdown-card is-left">
+                        <PlayingCard card={seat.hole[0]} flipReveal best={Boolean(bestKeys?.has(cardKey(seat.hole[0])))} />
+                      </span>
+                      <span className="paper-showdown-card is-right">
+                        <PlayingCard card={seat.hole[1]} flipReveal delayMs={160} best={Boolean(bestKeys?.has(cardKey(seat.hole[1])))} />
+                      </span>
+                    </span>
+                    <p className="paper-showdown-label">{seatHandLabel(hand, winnerIndex)}</p>
+                  </>
+                ) : null}
+                <p className="paper-showdown-amount">{formatDelta(delta)}</p>
               </div>
             );
           })}
         </div>
       ) : null}
 
-      {hand.handOver ? (
+      {playerWon ? (
         <div className="paper-confetti" aria-hidden>
           {Array.from({ length: 28 }).map((_, index) => (
             <span key={index} className={`paper-confetti-bit bit-${index % 5}`} />
