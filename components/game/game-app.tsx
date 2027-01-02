@@ -158,11 +158,11 @@ export function GameApp() {
     if (ready) saveGame(game);
   }, [game, ready]);
 
-  useEffect(() => {
-    if (!hand || hand.handOver) return;
-    if (!tableReady) return;
+  // AI 决策与思考时长同步算好：倒计时环要与实际思考时长对齐，不能等 effect 里才知道
+  const aiPlan = useMemo(() => {
+    if (!hand || hand.handOver || !tableReady) return null;
     const actor = hand.seats[hand.toAct];
-    if (!actor || actor.isPlayer) return;
+    if (!actor || actor.isPlayer) return null;
     const view = {
       opponentId: actor.opponentId ?? "akun",
       hole: actor.hole,
@@ -182,6 +182,12 @@ export function GameApp() {
     };
     const action = decideAiAction(view);
     const wait = thinkTimeMs(view.opponentId, actor.hole, hand.board, action);
+    return { action, wait, opponentId: actor.opponentId };
+  }, [hand, tableReady, game.specialHand]);
+
+  useEffect(() => {
+    if (!hand || hand.handOver || !aiPlan) return;
+    const { action, wait } = aiPlan;
     const timer = window.setTimeout(() => {
       if (hand.handOver) return;
       const currentActor = hand.seats[hand.toAct];
@@ -199,7 +205,7 @@ export function GameApp() {
       });
     }, wait);
     return () => window.clearTimeout(timer);
-  }, [hand, tableReady, game.specialHand]);
+  }, [hand, aiPlan]);
 
   useEffect(() => {
     if (!hand?.handOver) return;
@@ -282,10 +288,10 @@ export function GameApp() {
         ) : null}
         {game.screen === "poker" && hand ? (
           <PokerScreen
-            key={`${hand.street}-${hand.toAct}-${hand.handOver ? "over" : "live"}`}
             game={game}
             hand={hand}
             dealing={!tableReady}
+            thinkMs={aiPlan?.wait ?? null}
             onAct={act}
           />
         ) : null}
@@ -311,11 +317,13 @@ function PokerScreen({
   game,
   hand,
   dealing,
+  thinkMs,
   onAct,
 }: {
   game: GameState;
   hand: PokerHand;
   dealing: boolean;
+  thinkMs: number | null;
   onAct: (action: PlayerAction) => void;
 }) {
   const playerIndex = playerSeatIndex(hand);
@@ -327,6 +335,7 @@ function PokerScreen({
   const halfPot = Math.min(maxRaise, Math.max(minRaise, player.bet + Math.max(hand.bigBlind, Math.floor(hand.pot / 2))));
   const fullPot = Math.min(maxRaise, Math.max(minRaise, player.bet + Math.max(hand.bigBlind, hand.pot)));
   const [raiseTo, setRaiseTo] = useState(minRaise);
+  const effectiveRaiseTo = Math.min(Math.max(raiseTo, minRaise), Math.max(minRaise, maxRaise));
   const waiting = dealing || (!hand.handOver && !hand.seats[hand.toAct]?.isPlayer);
   const lastAi = hand.lastActor != null ? hand.seats[hand.lastActor] : null;
   const hint = player.folded ? null : playerDrawHint(player.hole, hand.board);
@@ -355,17 +364,18 @@ function PokerScreen({
         hint={hint}
         worldId={game.currentWorld}
         logs={logs}
+        thinkMs={thinkMs}
       />
 
       <div className="paper-control-row">
-      <div className="paper-raise-bar">
+      <div className="paper-raise-bar" key={`${hand.street}-${hand.toAct}-${minRaise}`}>
         <label className="paper-raise-label">
-          加注到 {raiseTo}
+          加注到 {effectiveRaiseTo}
           <input
             type="range"
             min={minRaise}
             max={Math.max(minRaise, maxRaise)}
-            value={Math.min(Math.max(raiseTo, minRaise), Math.max(minRaise, maxRaise))}
+            value={effectiveRaiseTo}
             disabled={!actions.includes("raise") || waiting}
             onChange={(event) => setRaiseTo(Number(event.target.value))}
           />
@@ -421,7 +431,7 @@ function PokerScreen({
         <Button
           className="paper-btn-raise"
           disabled={!actions.includes("raise") || waiting}
-          onClick={() => onAct({ type: "raise", to: raiseTo })}
+          onClick={() => onAct({ type: "raise", to: effectiveRaiseTo })}
         >
           加注
         </Button>

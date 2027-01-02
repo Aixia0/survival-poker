@@ -11,6 +11,7 @@ export function PlayingCard({
   animateDeal = false,
   hot = false,
   flipReveal = false,
+  delayMs,
 }: {
   card?: Card;
   hidden?: boolean;
@@ -20,9 +21,10 @@ export function PlayingCard({
   animateDeal?: boolean;
   hot?: boolean;
   flipReveal?: boolean;
+  delayMs?: number;
 }) {
   const sizeClass = tiny ? "paper-card-tiny" : small ? "paper-card-small" : "paper-card";
-  const delay = `${dealIndex * 70}ms`;
+  const delay = `${delayMs ?? dealIndex * 70}ms`;
 
   if (hidden || !card) {
     return (
