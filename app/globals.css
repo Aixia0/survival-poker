@@ -3246,11 +3246,15 @@
 /* Boss 单挑竞技场（烘焙图背景+大立绘） */
 .duel-arena{position:relative;height:100%;overflow:hidden;padding:0;background:#3a2617}
 .duel-arena-bg,.duel-arena-bg img{position:absolute;inset:0;width:100%!important;height:100%!important}
+.duel-arena-bg{background:none;border:0;border-radius:0;box-shadow:none}
 .duel-arena-bg img{object-fit:cover;object-position:center 58%}
 .duel-arena .duel-hud{position:absolute;top:1.4cqh;left:1.4cqw;right:1.4cqw;z-index:6;display:flex;gap:.8cqw;align-items:center;flex-wrap:wrap}
 .duel-mechanic{background:linear-gradient(180deg,#b07a45,#8a5a30);color:#fff6e4;border:2.5px solid #4a3220}
 .duel-boss-figure{position:absolute;left:50%;top:6cqh;transform:translateX(-50%);height:46cqh;z-index:2;animation:duel-breathe 2.8s ease-in-out infinite;filter:drop-shadow(0 1.2cqh 1cqh rgba(46,32,18,.55))}
 .duel-boss-figure .paper-asset,.duel-boss-figure img{height:100%!important;width:auto!important;object-fit:contain}
+.duel-boss-figure .paper-asset{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
+.duel-boss-figure .paper-asset-fallback{background:none}
+.duel-boss-figure::after{content:"";position:absolute;left:50%;bottom:-1.2cqh;transform:translateX(-50%);width:72%;height:3.2cqh;border-radius:50%;background:radial-gradient(ellipse at center,rgba(46,32,18,.5),transparent 70%);z-index:-1;pointer-events:none}
 .duel-boss-figure.phase-2{filter:drop-shadow(0 0 2.4cqh rgba(232,135,58,.85)) drop-shadow(0 1.2cqh 1cqh rgba(46,32,18,.55))}
 .duel-boss-figure.phase-3{filter:drop-shadow(0 0 3.2cqh rgba(192,57,43,.95)) drop-shadow(0 1.2cqh 1cqh rgba(46,32,18,.55))}
 .duel-boss-figure.is-hit{animation:duel-hit .55s ease}
